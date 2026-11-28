@@ -1,22 +1,24 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { CUSTOM_THREAT_CAP, quickRow, THREAT_CLASS_LABEL, threatCite, threatClassAt, type Threat } from "@wg/shared";
 
+import { ArchetypePick } from "@/components/ui/archetype-pick/archetype-pick";
 import { FindField } from "@/components/ui/find-field/find-field";
 import { blankDraft, cloneDraft, quickDraft, type ThreatDraft } from "@/components/ui/threat-builder/constants";
 import { FACTION_LABEL } from "@/components/ui/threat-picker/constants";
 
 type ThreatStartsProps = {
+  campaignId: string; // FROM AN ARCHETYPE reads the campaign's creation catalogue
   bestiary: Threat[];
   tier: number;
   full: boolean; // at the custom-threat cap, even when another tablet filled it while these were open
   onStart: (draft: ThreatDraft) => void;
 };
 
-// The three ways to start a custom stat block (issue #43, canvas Threats-New): copy a book one found by name, a blank
+// The four ways to start a custom stat block (issue #43, canvas Threats-New): copy a book one found by name, a blank
 // page, or QUICK. CODEX › THREATS shows them in its NEW THREAT dialog, a scene's + NEW CUSTOM THREAT in its fight part.
 // None at the custom-threat cap, since a form the server would refuse wastes the GM's typing.
-export function ThreatStarts({ bestiary, tier, full, onStart }: ThreatStartsProps) {
+export function ThreatStarts({ campaignId, bestiary, tier, full, onStart }: ThreatStartsProps) {
   // The cite on each: a name like Cultist is printed in several books, each its own stat block (rules-flow §11.71).
   const options = useMemo(
     () =>
@@ -30,6 +32,8 @@ export function ThreatStarts({ bestiary, tier, full, onStart }: ThreatStartsProp
       })),
     [bestiary, tier],
   );
+  // Only mounted once asked for: the picker fetches the creation catalogue, which the tablet doesn't otherwise hold.
+  const [archetypes, setArchetypes] = useState(false);
   const copy = (id: string) => {
     const t = bestiary.find((b) => b.id === id);
     if (t) onStart(cloneDraft(t, threatCite(t)));
@@ -58,7 +62,11 @@ export function ThreatStarts({ bestiary, tier, full, onStart }: ThreatStartsProp
         <button className="btn" onClick={() => onStart(quickDraft(tier))}>
           QUICK · TIER {quickRow(tier).tier}
         </button>
+        <button className="btn" aria-expanded={archetypes} onClick={() => setArchetypes(true)}>
+          FROM AN ARCHETYPE
+        </button>
       </div>
+      {archetypes && <ArchetypePick campaignId={campaignId} tier={tier} onPick={onStart} />}
     </div>
   );
 }

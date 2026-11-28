@@ -11,6 +11,7 @@ import {
   type Wargear,
 } from "@wg/shared";
 
+import { useGm } from "@/components/gm/gm-app/gm-context";
 import { ConfirmAction } from "@/components/ui/confirm-action/confirm-action";
 import { usePrint } from "@/components/ui/print-dialog/print-dialog";
 import { PrintPick } from "@/components/ui/print-pick/print-pick";
@@ -61,6 +62,7 @@ export function ThreatEditor({
   tier,
   send,
 }: ThreatEditorProps) {
+  const { campaignId } = useGm();
   // A new one (copy, blank, quick, CLONE) starts from a draft only this tablet holds, so it stays here; `slug` is null
   // for one not saved yet, and the server returns the slug it made. A saved one is edited at its own URL.
   const [drafting, setDrafting] = useState<{ slug: string | null; draft: ThreatDraft } | null>(null);
@@ -208,7 +210,7 @@ export function ThreatEditor({
           <span>NEW THREAT</span>
         </div>
         <div className="party-dlg-body stack">
-          <ThreatStarts bestiary={bestiary} tier={tier} full={full} onStart={start} />
+          <ThreatStarts campaignId={campaignId} bestiary={bestiary} tier={tier} full={full} onStart={start} />
           <span className="dim">
             {customThreats.length} of {CUSTOM_THREAT_CAP} custom threats
           </span>
