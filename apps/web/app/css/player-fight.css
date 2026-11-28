@@ -534,6 +534,10 @@ dialog.spend .pf-spends {
 .pf-tiles-ally {
   margin-top: 8px;
 }
+/* The follower's Determination runs under its Defence and Resilience, the full width. */
+.pf-tiles-ally > :nth-child(3) {
+  grid-column: 1 / -1;
+}
 
 /* YOUR FOLLOWER: the takeover in the ally's slate, so the phone never reads as the Agent's own Turn. */
 .pl-head.up.ally {

@@ -52,6 +52,14 @@ export function Incoming({ me, state, attacker, held, allies = [] }: IncomingPro
                 <b className="mono">{a.stats.resilience.value}</b>
                 <span>Its damage over this, after AP: Wounds. Equal: 1 Shock (p.192).</span>
               </div>
+              {/* You run it, so its Determination is yours to roll, free, with its own Toughness (p.196, §11.208). */}
+              <div className="pf-tile slate-card cut">
+                <span className="label">DETERMINATION · {a.stats.attributes.T} DICE</span>
+                <span>
+                  Its Toughness. If it takes Wounds, you roll for it, free; tell the GM the Icons, each turns 1 Wound
+                  into Shock (p.196).
+                </span>
+              </div>
             </div>
           ),
       )}
