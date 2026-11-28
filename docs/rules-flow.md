@@ -1474,6 +1474,27 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
        Toughness 5, 4d6) (`allyDetermination`). A custom NPC should print at least its Toughness in dice; the threat
        editor warns but never refuses, since a clone keeps its book line (`determinationBelowToughness`).
      *User rulings, 2026-11-28.*
+209. **An NPC from an Archetype** (GitHub issue #356; Core pp.36–37, 40, 232, 326). Core p.326 lets the GM "use the
+     recommended Skills, Attributes, and Talents for the Archetypes in Chapter 4 to make NPCs and Threats on the fly",
+     and prints nothing more. FROM AN ARCHETYPE fills a custom stat block (`threatFromArchetype`), which the GM edits
+     and saves like any other:
+     - **Attributes** are the suggested build's. Where none is printed (the seven Vow of Absolution Astartes and the
+       eight Legacy of the Necrontyr Archetypes), the Archetype's prerequisites are used, together with the Species'
+       ratings and a minimum of 1, and the note says so. Strength counts Powered (X) armour, as the sheet's total does
+       (pp.40, 232).
+     - **Traits** use the Agent formulas at the campaign's Tier (pp.36–37): Wounds T + 2 × Tier, Shock Wil + Tier,
+       Defence I − 1, Resilience T + 1 + the best armour's AR, Resolve Wil − 1, Conviction Wil. Speed and Size come
+       from the Species. The flat bonuses printed on its abilities, Species abilities and Talents are added; bonuses
+       that scale by rank or by Tiers ascended count 0, since an NPC has neither.
+     - **All 18 Skills** are listed, each at rank + linked Attribute, because an untrained Agent rolls its Attribute
+       alone and a stat block holds only one default.
+     - **Class:** Adversary at every Tier; the GM changes it in the form.
+     - **Bonuses** are its abilities and suggested Talents with their text, its suggested Psychic Powers by name and
+       cite, and its fixed Wargear by name. A block that would pass the custom-threat cap keeps cites, not text. Its
+       fixed weapons become an ACTION (`threatWeapon`); a Wargear choice is left to the GM and counted in the note.
+     - **Where:** NEW THREAT's fourth start, and FROM AN ARCHETYPE on the NPC editor's stat source, which saves the
+       block and points the NPC at it.
+     *User rulings, 2026-11-29.*
 
 ---
 
@@ -1519,6 +1540,7 @@ Implementation details: [game-logic.md](game-logic.md).
 | Threat profiles and scaling | done | `THREAT_PROFILES`, `applyProfile`, `scaleBy`, `scaleThreat`, `prepareThreat` (`threat-scale.ts`, VoA p.126, Core p.326); `EncounterEntry.profiles` / `.scale` and the same two fields on `combatant.addThreat`, applied in `addThreat()` before the snapshot with the seated Agents as the count; `ThreatScale` chips and the SCALE toggle in STORY's scene editor and SCENE's FIGHT layer, and the profiles named on the scene card (§11.103–§11.108) |
 | Encounter budget | done | `encounterBudget`, `tallyByClass`, `rosterTally` (`threat.ts`) against Building Encounters (TA p.8); `BudgetLines` prints Troops, Mob, Elite/Adversary, Monstrous and enemies ("N tracked · M models"), with a FORTIFIED toggle that doubles every target; `BudgetPanel` under the beat editor, sized by the active Agents (§11.82) |
 | Quick NPCs and Attitude | done | `QUICK_NPC`, `quickRow` (Tier 5 → Tier 4, §11.86), `quickScaling` (p.326, §11.88) and `ATTITUDE_DN` (p.168) in `codex.ts`; `StatSource` quick takes a `specialty` (§11.87); Attitude reaches phones (§11.89); CODEX's `StatSourceField` and `NpcCard`, `AttitudeChip` on both sides; ADD TO SCENE (`addNpcToBeat`) for bestiary NPCs only; ADD FROM BOOK (`NpcPreset`, `/npc-presets`) |
+| NPCs from an Archetype | in progress | `threatFromArchetype` in `archetype-npc.ts` (Core p.326, §11.209); tested over every Archetype in `packages/data/archetype-npc.test.ts` |
 | Location hazards | done | `HazardTable` and `HazardRow` in `scene-presets.ts` (Tests with a printed or Tier DN, Conditions, Threats, intensities); `scene-presets/hazards/<source>.json` for Threat Assessment pp.9–21, Core pp.201–202, Darktide pp.14–27 and RR1 p.11, served on `/scene-presets`; `location.hazardList` with `checkHazards`, a scene's `beat.hazards` picks with SPOTTED (§11.92–95); the CODEX editor's HAZARDS list and the STORY card's HAZARDS fold |
 | Location tree and places from the books | done | `wouldCycle`, `placeTree`, `flatTree` in `codex.ts`; the `codex.save` and import guards; CODEX LOCATIONS as a tree, tree-ordered selects, the phone's nested KNOWN LOCATIONS; `Place` and `placeNotes` in `places.ts`, `places/<source>.json`, GM-only `/places`, `codex.addPlaces`, the `PlacePicker` (§11.96–100); the Space Hulk Generator (RR1 pp.6–11): `SpaceHulkGenerator`, `hulkNotes`, `roomNotes`, `scene-presets/space-hulk.json` on `/scene-presets`, `codex.addHulk`, the `HulkGenerator` (§11.101–102) |
 | NPC name and look | done | `rollOn` reads a flavour table's shape (a name list, Element columns, a Features grid, 2d6 and d66 rows; "roll twice") with `roll`/`rowsFor`; `rollLook` and `LOOK` (Core p.32: Aeldari +3, capped, §11.90; Orks blood-red, no hair) in `flavour.ts`; ROLL NAME and ROLL LOOK in CODEX › NPCS, fed by GM-only `/flavour`, write NAME and DESCRIPTION without saving (§11.91) |
