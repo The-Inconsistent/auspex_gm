@@ -182,6 +182,7 @@ test("a field is party exactly when toPlayerCodex sends its value to a revealed 
     ],
     sessions: [],
     customThreats: [],
+    archetypeThreats: [],
   };
   const read: Record<string, (c: Codex) => unknown> = {
     "npc.attitude": (c) => c.npcs[0]?.attitude,

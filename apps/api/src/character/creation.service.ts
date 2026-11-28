@@ -20,7 +20,7 @@ import {
 import type { CachedPayload } from "../core/http.ts";
 
 // The character-creation catalogue (packages/data/creation, docs/data.md §9), parsed at startup so a bad file fails fast.
-const creation = creationCatalogue();
+export const creation = creationCatalogue();
 const printedFactions = factionPresetList(); // faction-presets/<source>.json (issue #46)
 const printedNpcs = npcPresetList(); // npc-presets/<source>.json (issue #47)
 

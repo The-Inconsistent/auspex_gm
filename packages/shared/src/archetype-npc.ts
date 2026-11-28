@@ -1,4 +1,5 @@
 import type { Archetype, Grant, PsychicPower, Rule, Scaled, Species, Talent } from "./creation.ts";
+import { archetypeThreatId } from "./codex.ts";
 import { sourceCite } from "./source.ts";
 import { ATTRIBUTES, SKILLS, type Attribute, type Skill } from "./state.ts";
 import type { Threat } from "./threat.ts";
@@ -160,3 +161,12 @@ export function threatFromArchetype(a: Archetype, tier: number, c: ArchetypeCata
   };
   return block;
 }
+
+// The same block as an NPC's stat source resolves it (§11.209): its id answers to `archetypeThreatId`, and it cites the
+// Archetype's page.
+export const archetypeThreat = (a: Archetype, tier: number, c: ArchetypeCatalogue): Threat => ({
+  ...threatFromArchetype(a, tier, c),
+  id: archetypeThreatId(a.id),
+  source: a.source,
+  page: a.page,
+});

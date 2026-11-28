@@ -86,8 +86,20 @@ export const StatSource = z.discriminatedUnion("kind", [
       .optional(),
   }),
   z.object({ kind: z.literal("none") }),
+  // A Chapter 4 Archetype's suggested build (Core p.326, rules-flow §11.209): the server works the stat block out at the
+  // campaign's Tier, so it follows an Ascension.
+  z.object({ kind: z.literal("archetype"), archetypeId: z.string() }),
 ]);
 export type StatSource = z.infer<typeof StatSource>;
+
+// An Archetype's stat block answers to this id wherever a threat id is resolved (`loadThreats`): fielding, a scene's
+// fight, a follower's sheet. It names no stored row; the server derives it each time.
+export const ARCHETYPE_PREFIX = "archetype-";
+export const archetypeThreatId = (archetypeId: string) => `${ARCHETYPE_PREFIX}${archetypeId}`;
+export const isArchetypeThreatId = (id: string) => id.startsWith(ARCHETYPE_PREFIX);
+// The threat id an NPC's stats answer to, or null for a Quick row or none.
+export const npcThreatId = (s: StatSource): string | null =>
+  s.kind === "bestiary" ? s.threatId : s.kind === "archetype" ? archetypeThreatId(s.archetypeId) : null;
 
 export const EncounterEntry = z.object({
   threatId: z.string(),
@@ -346,7 +358,7 @@ export type Codex = {
   adventures: (Row<"adventure"> & { beats: (Row<"beat"> & { order: number })[] })[];
   locations: Row<"location">[];
   // followsId: the Agent it was given to (`npc.give`, server-owned like an item's givenTo). followerStats: its stat block
-  // for that Agent's sheet, resolved by the server for a given NPC with a bestiary or custom stat source, else null.
+  // for that Agent's sheet, resolved by the server for a given NPC with a bestiary, custom or Archetype stat source.
   npcs: (Row<"npc"> & { followsId: string | null; followerStats: Threat | null })[];
   handouts: (Row<"handout"> & { revealedAt: string | null })[];
   items: (Row<"item"> & { givenTo: string | null })[];
@@ -363,6 +375,9 @@ export type Codex = {
   // Stat blocks the GM wrote or cloned for this table (issue #43). Book text, so GM sockets only: `toPlayerCodex`
   // sends none, and the GM's app merges them into the bestiary every picker already reads.
   customThreats: Threat[];
+  // The stat blocks of this table's Archetype NPCs (§11.209), derived by the server at the campaign's Tier. Book text,
+  // so GM sockets only; the GM's app merges them into the bestiary as it does custom threats.
+  archetypeThreats: Threat[];
 };
 
 // A scene's ON ENTRY picks that it still links: a place, NPC or handout taken off the scene drops out.
@@ -417,6 +432,7 @@ export function toPlayerCodex(c: Codex, characterId: string | null): Codex {
       : [],
     sessions: c.sessions.map((s) => ({ ...s, notes: "" })), // every recap, for a player who missed one (§11.151)
     customThreats: [], // a custom threat is a stat block: players never receive one
+    archetypeThreats: [],
   };
 }
 

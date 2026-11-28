@@ -13,6 +13,7 @@ import {
   toIcs,
   wouldCycle,
 } from "@wg/shared";
+import { creation } from "../character/creation.service.ts";
 import type { CampaignExport, Lobby, LobbyGame, Role, RuleEntry, ScenePresets, Threat, Wargear } from "@wg/shared";
 import { appUser, membership } from "../auth/auth.schema.ts";
 import { character } from "../character/character.schema.ts";
@@ -82,8 +83,11 @@ export async function exportCampaign(campaignId: string, { pictures = true } = {
       stats: statsOf.get(c.id) ?? c.stats,
       build: build as CampaignExport["characters"][number]["build"],
     })),
-    // followerStats is the bestiary's stat block, resolved for a phone: it never goes into a file (issue #350).
-    codex: { ...codex, npcs: codex.npcs.map(({ followerStats: _, ...n }) => n) },
+    // followerStats and archetypeThreats are stat blocks the server derives: they never go into a file (#350, #356).
+    codex: (({ archetypeThreats: _, ...rest }) => ({
+      ...rest,
+      npcs: rest.npcs.map(({ followerStats: _f, ...n }) => n),
+    }))(codex),
     images: images.map((p) => ({ id: p.id, mime: p.mime, base64: p.bytes.toString("base64") })),
   };
 }
@@ -227,6 +231,11 @@ async function writeFile(
     ...beats.flatMap((b) => b.encounter.map((e) => e.threatId)),
     ...fresh(c.npcs).flatMap((n) => (n.statSource.kind === "bestiary" ? [n.statSource.threatId] : [])),
   ].find((t) => !known.has(t));
+  // An Archetype NPC names one the catalogue holds (§11.209).
+  const archetype = fresh(c.npcs).find(({ statSource: s }) =>
+    s.kind === "archetype" ? !creation.archetypes.some((x) => x.id === s.archetypeId) : false,
+  );
+  if (archetype) fail(`Unknown Archetype for ${archetype.name}`);
   if (unknown) fail(`Unknown threat "${unknown}"`);
   checkHazards(fresh(c.locations).flatMap((l) => l.hazardList));
   // Items as codex.save checks them (issue #51): a known catalogue entry, one holder, and none once given.

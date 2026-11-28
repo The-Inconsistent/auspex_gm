@@ -17,6 +17,7 @@ import {
   placeNotes,
   roomNotes,
   wouldCycle,
+  npcThreatId,
   type Action,
   type ActionResult,
   type CodexInput,
@@ -235,7 +236,8 @@ export async function applyCodexAction(
       if (a.kind === "npc") {
         const n = a.data as z.output<typeof CodexInput.npc>;
         await refs(faction, [n.factionId], "Faction");
-        if (n.statSource.kind === "bestiary") await checkThreats(tx, cid, [n.statSource.threatId]);
+        const threatId = npcThreatId(n.statSource);
+        if (threatId) await checkThreats(tx, cid, [threatId]); // an Archetype's too: a known one, derived (§11.209)
         // A follower can't be turned into an Ally while an Agent has it: an Ally is never given (§11.208).
         if (a.id && !canGive(n.fightsAs)) {
           const [held] = await tx

@@ -1494,8 +1494,11 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
        cite, and its fixed Wargear by name. Its fixed weapons (alone, in a bundle, or innate) become an ACTION
        (`threatWeapon`) under the item's printed name and count; a fitted upgrade is the GM's to apply, and a Wargear
        choice is left to the GM and counted in the note.
-     - **Where:** NEW THREAT's fourth start, and FROM AN ARCHETYPE on the NPC editor's stat source, which saves the
-       block and points the NPC at it.
+     - **Where:** NEW THREAT's fourth start (a custom threat the GM then edits), and ARCHETYPE, an NPC's own stat
+       source (`{ kind: "archetype", archetypeId }`) for any NPC, ally, follower or enemy. That one is stored as the
+       Archetype, never as a threat: the server derives its block wherever a threat id is resolved (`loadThreats`,
+       id `archetype-<id>`) at the campaign's current Tier, so it follows an Ascension, and sends the GM's tablet the
+       blocks in the codex (`archetypeThreats`, GM only). A fielded one is snapshotted like any threat.
      *User rulings, 2026-11-29.*
 
 ---

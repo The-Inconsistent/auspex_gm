@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CustomThreatData, threatFromArchetype } from "@wg/shared";
+import { archetypeThreat, CustomThreatData, npcThreatId, Threat, threatFromArchetype } from "@wg/shared";
 import { creationCatalogue, wargearList } from "./index.ts";
 
 // Issue #356: an NPC from an Archetype (Core p.326), with the house rulings of rules-flow §11.209.
@@ -65,4 +65,14 @@ test("fixed weapons alone, in a bundle or innate; a choice is counted for the GM
 test("bonuses held in a rule's grants count: Wraithbone Form's +5 AR (Wraithblade, Apocrypha p.208)", () => {
   const t = threatFromArchetype(archetype("wraithblade"), 3, catalogue);
   assert.equal(t.resilience.value, 7 + 1 + 5); // T + 1 + AR, with no armour worn
+});
+
+test("an NPC's ARCHETYPE stat source answers to one threat id, as a book block cited to the Archetype's page", () => {
+  const a = archetype("sister-hospitaller");
+  const t = archetypeThreat(a, 2, catalogue);
+  assert.equal(npcThreatId({ kind: "archetype", archetypeId: a.id }), t.id);
+  assert.equal(npcThreatId({ kind: "bestiary", threatId: "ork-boy" }), "ork-boy");
+  assert.equal(npcThreatId({ kind: "none" }), null);
+  assert.deepEqual([t.source, t.page], ["core", 91]);
+  assert.ok(Threat.safeParse(t).success);
 });
