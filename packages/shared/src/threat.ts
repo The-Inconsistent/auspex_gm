@@ -190,6 +190,36 @@ export const MAX_CUSTOM_THREAT_CHARS = 16_000;
 const customName = z.string().trim().min(1).max(100);
 const fits = (t: object) => JSON.stringify(t).length <= MAX_CUSTOM_THREAT_CHARS;
 const tooBig = `A custom threat is at most ${MAX_CUSTOM_THREAT_CHARS.toLocaleString("en")} characters`;
+// The dice a stat block's Determination line rolls ("Spend 1 Ruin to roll 5d6." → 5), or null when it prints none.
+export const determinationDice = (line: string | undefined): number | null => {
+  const m = line?.match(/(\d+)\s*d6/i);
+  return m ? Number(m[1]) : null;
+};
+
+// What an ally rolls for Determination (rules-flow §11.208): its Toughness dice free, or its stat block's paid roll for
+// 1 Glory instead of the printed Ruin (the GM asks the players to spend it for an ally the GM runs). "Spend 1 Ruin to add
+// 2d6" adds to Toughness; a printed roll with no spend ("You do not need to spend Ruin to roll 10d6") is the free roll.
+// The paid roll is offered only when it beats the free one: 26 book blocks print fewer dice than Toughness (user ruling).
+export function allyDetermination(t: Pick<Threat, "attributes" | "determination">): {
+  free: number;
+  paid: number | null;
+} {
+  const toughness = t.attributes.T ?? 0; // a block printing no Toughness ("–") rolls none free
+  const printed = determinationDice(t.determination);
+  if (printed === null) return { free: toughness, paid: null };
+  const line = t.determination ?? "";
+  if (!/\bspend 1\b/i.test(line)) return { free: Math.max(printed, toughness), paid: null };
+  const paid = /\badd\s+\d+\s*d6/i.test(line) ? toughness + printed : printed;
+  return { free: toughness, paid: paid > toughness ? paid : null };
+}
+
+// A custom NPC's Determination should roll at least its Toughness in dice (§11.208). A warning in the editor, never a
+// refusal: a clone of a book block keeps its printed line, and 26 of those print fewer (user ruling, 2026-11-28).
+export const determinationBelowToughness = (t: Pick<Threat, "attributes" | "determination">) => {
+  const dice = determinationDice(t.determination);
+  return dice !== null && !/\badd\s+\d+\s*d6/i.test(t.determination ?? "") && dice < (t.attributes.T ?? 0);
+};
+
 // What `threat.save` takes: the server sets `id`, `source` and `page`.
 export const CustomThreatData = Threat.omit({ id: true, source: true, page: true })
   .extend({ name: customName })

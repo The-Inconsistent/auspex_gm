@@ -1466,9 +1466,13 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      - **Followers come only from the GM.** An Agent's followers in a campaign are the Codex NPCs the GM gives them.
        A build's follower grants (Devotees, Core p.132; The Green Tide, p.115; a companion or familiar) are never
        fielded or listed by the app: the GM grants followers for the campaign, as the story gives them.
-     - **Determination** is rolled with the NPC's own Toughness (p.196) and is up to whoever runs it. A follower its
-       player runs: the player rolls it, free, as for an Agent (p.196). An Ally or any ally the GM runs: the GM decides,
-       paying what its stat block prints (1 Ruin for a Troop or Elite, p.323) or letting it roll free.
+     - **Determination** (p.196): an ally rolls its own Toughness in dice, free. A Threat's stat block prints a paid
+       roll ("Spend 1 Ruin to roll 5d6": Ruin buys the GM more dice than Toughness, p.320); for an ally that price is
+       paid in **Glory** instead: "Spend 1 Glory to roll 5d6". A follower's player spends it; for an ally the GM runs,
+       the GM asks the players to. "Spend 1 Ruin to add 2d6" adds to Toughness; a printed roll with no spend is the
+       free roll. The paid roll is offered only when it beats Toughness: 26 book blocks print fewer dice (Gruzbag:
+       Toughness 5, 4d6) (`allyDetermination`). A custom NPC should print at least its Toughness in dice; the threat
+       editor warns but never refuses, since a clone keeps its book line (`determinationBelowToughness`).
      *User rulings, 2026-11-28.*
 
 ---

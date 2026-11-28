@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   MAX_SLUG,
+  allyDetermination,
+  determinationBelowToughness,
   MOB_MIN,
   Threat,
   encounterBudget,
@@ -178,4 +181,26 @@ test("a class row the editor writes is refused unless it is 4 or 5 classes with 
   assert.ok(!row(["T", "T", "E"]), "too short");
   assert.ok(!row(["T", "T", "E", "E", "A", "A"]), "too long");
   assert.ok(!row(["T", "T", "X", "E"]), "not a class");
+});
+
+// Issue #350, rules-flow §11.208: an ally's Determination, from real stat blocks.
+const block = (id: string) =>
+  Threat.parse(JSON.parse(readFileSync(new URL(`../../data/threats/${id}.json`, import.meta.url), "utf8")));
+
+test("allyDetermination: Toughness free, or the printed roll for 1 Glory when it beats Toughness", () => {
+  assert.deepEqual(allyDetermination(block("enforcer")), { free: 3, paid: 5 }, "T3, Spend 1 Ruin to roll 5d6");
+  assert.deepEqual(allyDetermination(block("astra-militarum-trooper")), { free: 3, paid: null }, "3d6 is no better");
+  assert.deepEqual(allyDetermination(block("gruzbag")), { free: 5, paid: null }, "4d6 is worse than T5");
+  assert.deepEqual(allyDetermination(block("loota")), { free: 6, paid: 8 }, "Spend 1 Ruin to add 2d6: T6 + 2");
+  assert.deepEqual(allyDetermination(block("plaguebearer")), { free: 8, paid: null }, "no spend: a free roll");
+  assert.deepEqual(allyDetermination({ attributes: { ...block("enforcer").attributes }, determination: undefined }), {
+    free: 3,
+    paid: null,
+  });
+});
+
+test("determinationBelowToughness: the custom editor's warning, never for an added roll", () => {
+  assert.equal(determinationBelowToughness(block("gruzbag")), true);
+  assert.equal(determinationBelowToughness(block("enforcer")), false);
+  assert.equal(determinationBelowToughness(block("loota")), false);
 });
