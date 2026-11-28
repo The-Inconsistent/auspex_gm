@@ -21,7 +21,7 @@ export function SpendRequests({ state, send }: SpendRequestsProps) {
     if (!r.combatantId) return agent;
     const ally = state.encounter?.combatants.find((c) => c.id === r.combatantId);
     return ally && ally.kind === "threat"
-      ? `${ally.label.toUpperCase()} FOR ${agent}`
+      ? `${agent} FOR ${ally.label.toUpperCase()}`
       : "AN ALLY NO LONGER IN THE FIGHT";
   };
 

@@ -2,6 +2,7 @@
 import { useId } from "react";
 
 import { RUN_BY_AS, type RunByAs } from "./constants";
+import { shortName } from "@/lib/ally/ally";
 
 type RunByProps = {
   name: string; // the ally
@@ -34,7 +35,7 @@ export function RunBy({ name, current, options, onPick, as = RUN_BY_AS.chip }: R
       >
         {as === RUN_BY_AS.chip ? (
           <span className="chip ally fight-run" title={who}>
-            {current ? who.toUpperCase() : "GM"}
+            {current ? shortName(who).toUpperCase() : "GM"}
           </span>
         ) : (
           <>RUN BY · {current ? who.toUpperCase() : "THE GM"}</>

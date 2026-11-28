@@ -83,3 +83,7 @@ export function followersToAdd({
   }
   return { add, noStats, fielded: inFight };
 }
+
+// The RUN BY chip's word for an Agent: the last word of the name, since names lead with a rank ("Watch Sergeant Qaan
+// Toghril" → "Toghril", "Brother Hesh Tu'var" → "Tu'var"). The chip's title keeps the whole name.
+export const shortName = (name: string) => name.trim().split(/\s+/).at(-1) ?? name;

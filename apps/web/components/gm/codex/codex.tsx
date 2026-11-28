@@ -35,7 +35,7 @@ import { usePrint } from "@/components/ui/print-dialog/print-dialog";
 import { PrintPick } from "@/components/ui/print-pick/print-pick";
 import { Refusal } from "@/components/ui/refusal/refusal";
 import type { Send } from "@/hooks/use-table/use-table";
-import { FIGHTS_AS_LABEL } from "@/lib/ally/ally";
+import { FIGHTS_AS_LABEL, shortName } from "@/lib/ally/ally";
 import { revealAnchor } from "@/lib/anchor/anchor";
 import { gmPath } from "@/lib/gm-path/gm-path";
 import { toggleIn } from "@/lib/toggle-set/toggle-set";
@@ -226,8 +226,19 @@ export function CodexView({
           {npc && <AttitudeChip attitude={npc.attitude} />}
           {npc && <span className="chip ally">{FIGHTS_AS_LABEL[npc.fightsAs]}</span>}
           {npc?.followsId && (
-            <span className="chip ally">
-              FOLLOWS {(characters.find((c) => c.id === npc.followsId)?.name ?? "an Agent").toUpperCase()}
+            // The Agent's short name, as on RUN BY, cut with an ellipsis if still long; the title keeps it whole.
+            <span
+              className="chip ally"
+              title={characters.find((c) => c.id === npc.followsId)?.name}
+              style={{
+                display: "inline-block",
+                maxWidth: "18em",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              FOLLOWS {shortName(characters.find((c) => c.id === npc.followsId)?.name ?? "an Agent").toUpperCase()}
             </span>
           )}
           {item && !item.wargearId && <span className="chip">CUSTOM</span>}

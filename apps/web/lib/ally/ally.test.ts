@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { budgetEntries, followersToAdd, joinRules, pickDefaults, runByOptions } from "./ally.ts";
+import { budgetEntries, followersToAdd, joinRules, pickDefaults, runByOptions, shortName } from "./ally.ts";
 
 const threat = (over: object) => ({
   kind: "threat",
@@ -69,4 +69,10 @@ test("picking an NPC resets JOINS: a Threat after a Follower goes back to enemy,
   assert.deepEqual(pickDefaults({ fightsAs: "follower", followsId: "a1" }, ["a1"]), { side: "ally", runBy: "a1" });
   assert.deepEqual(pickDefaults({ fightsAs: "follower", followsId: "a1" }, []), { side: "ally", runBy: null });
   assert.deepEqual(pickDefaults({ fightsAs: "threat", followsId: null }, ["a1"]), { side: "enemy", runBy: null });
+});
+
+test("shortName: the RUN BY chip shows the name's last word, not its rank", () => {
+  assert.equal(shortName("Watch Sergeant Qaan Toghril"), "Toghril");
+  assert.equal(shortName("Brother Hesh Tu'var"), "Tu'var");
+  assert.equal(shortName("Veyl"), "Veyl");
 });
