@@ -1478,20 +1478,22 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      recommended Skills, Attributes, and Talents for the Archetypes in Chapter 4 to make NPCs and Threats on the fly",
      and prints nothing more. FROM AN ARCHETYPE fills a custom stat block (`threatFromArchetype`), which the GM edits
      and saves like any other:
-     - **Attributes** are the suggested build's. Where none is printed (the seven Vow of Absolution Astartes and the
-       eight Legacy of the Necrontyr Archetypes), the Archetype's prerequisites are used, together with the Species'
-       ratings and a minimum of 1, and the note says so. Strength counts Powered (X) armour, as the sheet's total does
+     - **Attributes** are the suggested build's. Where none is printed (30 Archetypes: in Vow of Absolution, Forsaken
+       System, An Abundance of Apocrypha and Legacy of the Necrontyr), or only some are, the Archetype's prerequisites
+       fill in, together with the Species' ratings and a minimum of 1, and the note says when none was printed. Strength counts Powered (X) armour, as the sheet's total does
        (pp.40, 232).
      - **Traits** use the Agent formulas at the campaign's Tier (pp.36–37): Wounds T + 2 × Tier, Shock Wil + Tier,
        Defence I − 1, Resilience T + 1 + the best armour's AR, Resolve Wil − 1, Conviction Wil. Speed and Size come
-       from the Species. The flat bonuses printed on its abilities, Species abilities and Talents are added; bonuses
-       that scale by rank or by Tiers ascended count 0, since an NPC has neither.
+       from the Species (the first one the Archetype names). The bonuses printed on its abilities, Species abilities
+       and Talents are added, in the rule or in its fixed grants (Wraithbone Form's +5 AR); one that scales by Rank
+       counts Rank 1, a new Agent's (p.37), and one per Tier ascended counts 0.
      - **All 18 Skills** are listed, each at rank + linked Attribute, because an untrained Agent rolls its Attribute
        alone and a stat block holds only one default.
      - **Class:** Adversary at every Tier; the GM changes it in the form.
      - **Bonuses** are its abilities and suggested Talents with their text, its suggested Psychic Powers by name and
-       cite, and its fixed Wargear by name. A block that would pass the custom-threat cap keeps cites, not text. Its
-       fixed weapons become an ACTION (`threatWeapon`); a Wargear choice is left to the GM and counted in the note.
+       cite, and its fixed Wargear by name. Its fixed weapons (alone, in a bundle, or innate) become an ACTION
+       (`threatWeapon`) under the item's printed name and count; a fitted upgrade is the GM's to apply, and a Wargear
+       choice is left to the GM and counted in the note.
      - **Where:** NEW THREAT's fourth start, and FROM AN ARCHETYPE on the NPC editor's stat source, which saves the
        block and points the NPC at it.
      *User rulings, 2026-11-29.*

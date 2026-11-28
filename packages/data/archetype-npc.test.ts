@@ -8,6 +8,7 @@ const c = creationCatalogue();
 const catalogue = { species: c.species, talents: c.talents, powers: c.powers, wargear: wargearList() };
 const archetype = (id: string) => c.archetypes.find((a) => a.id === id)!;
 
+// The parse holds the custom-threat size cap too, which the bonus text must fit under (`threatFromArchetype`).
 test("every Archetype makes a stat block threat.save accepts, at every Tier", () => {
   for (const a of c.archetypes)
     for (const tier of [1, 2, 3, 4, 5]) {
@@ -41,4 +42,27 @@ test("no suggested build printed: the prerequisites, and the note says so (§11.
   const t = threatFromArchetype(a, 3, catalogue);
   for (const [k, v] of Object.entries(a.attributes)) assert.ok(t.attributes[k as "T"]! >= v!, k);
   assert.match(t.note ?? "", /prerequisites/);
+});
+
+test("fixed weapons alone, in a bundle or innate; a choice is counted for the GM (review of #356)", () => {
+  const weapons = (id: string) => threatFromArchetype(archetype(id), 3, catalogue).abilities[0]?.weapons ?? [];
+  assert.ok(
+    weapons("eversor-assassin").some((w) => w.name === "Executioner Pistol (Bolt)"),
+    "a bundle",
+  );
+  assert.ok(
+    weapons("mandrake").some((w) => w.name === "Baleblast"),
+    "an innate weapon (Inheritance of Embers p.41)",
+  );
+  assert.match(threatFromArchetype(archetype("wraithblade"), 3, catalogue).note ?? "", /1 Wargear choice left/);
+  const counted = c.archetypes.flatMap((a) => threatFromArchetype(a, 3, catalogue).abilities[0]?.weapons ?? []);
+  assert.ok(
+    counted.some((w) => (w.count ?? 1) > 1),
+    "an item's printed quantity",
+  );
+});
+
+test("bonuses held in a rule's grants count: Wraithbone Form's +5 AR (Wraithblade, Apocrypha p.208)", () => {
+  const t = threatFromArchetype(archetype("wraithblade"), 3, catalogue);
+  assert.equal(t.resilience.value, 7 + 1 + 5); // T + 1 + AR, with no armour worn
 });
