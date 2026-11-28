@@ -1455,6 +1455,8 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      - **Budget.** Allies stay out of Building Encounters (Threat Assessment p.8 counts only the opposition): they are
        the reward for talking the NPC round.
      - **Death** by its threat class, as a Threat (pp.323–324).
+     - **An ally's Critical Hit earns the party 1 Glory**, as an Agent's does (pp.183, 197): it is on the Agents' side.
+       A Troop ally still lands no Critical Hit unless its stat block gives it one (p.323, §11.173).
      - **Phones** always see an ally's full stat block, whoever runs it: never bars, never hidden.
      - **FIGHTS AS** on a Codex NPC (`fightsAs`, default Threat): a **Follower** can be given to an Agent and fights
        only beside the Agents; an **Ally** fights beside them, only the GM runs it and it is never given; a **Threat** is
