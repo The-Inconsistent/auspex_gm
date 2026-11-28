@@ -6,7 +6,9 @@ import {
   effectiveStrength,
   hitDn,
   mobBonusDice,
+  allyDetermination,
   pcStatus,
+  sideOf,
   sustainPenalty,
   threatAttackPool,
   threatStatus,
@@ -89,7 +91,8 @@ export function AttackGuide({ state, attacker, target, run }: AttackGuideProps) 
   // Troops can't inflict Critical Hits or suffer Complications unless the stat block says so (p.323).
   const troop = attacker.kind === "threat" && attacker.threatClass === "T";
   const mobBonus = attacker.kind === "threat" && attacker.mobCount ? mobBonusDice(attacker.mobCount) : 0;
-  const visibility = target?.kind === "threat" ? target.visibility : "stats";
+  // An ally is always full on the phones (§11.208).
+  const visibility = target?.kind === "threat" && !target.ally ? target.visibility : "stats";
   const actions = rules.all.filter((r) => r.kind === "action");
 
   return (
@@ -202,8 +205,9 @@ export function AttackGuide({ state, attacker, target, run }: AttackGuideProps) 
             ) : (
               <>
                 Wrath Die 6 on a hit: <Term k="critical">Critical Hit</Term>
-                {attacker.kind === "pc" ? ", +1 Glory" : ""} (pp.183, 197): the CRIT panel below reads the d66; one that
-                doesn&apos;t beat Resilience still does 1 Wound (p.197). A 1: Complication (p.191).
+                {/* An Agent's or an ally's Critical earns the party Glory (§11.208). */}
+                {sideOf(attacker) === "agents" ? ", +1 Glory" : ""} (pp.183, 197): the CRIT panel below reads the d66;
+                one that doesn&apos;t beat Resilience still does 1 Wound (p.197). A 1: Complication (p.191).
               </>
             )}
           </p>
@@ -224,6 +228,16 @@ export function AttackGuide({ state, attacker, target, run }: AttackGuideProps) 
 function determination(target: Combatant) {
   if (target.kind === "pc") return "Determination: the Agent rolls Toughness dice on their phone (p.196).";
   const printed = target.stats?.determination ? ` Stat block: ${target.stats.determination}.` : "";
+  // An ally: its Toughness free, or its printed roll for 1 Glory instead of Ruin (§11.208).
+  if (target.ally) {
+    if (!target.stats) return "Determination: its Toughness in dice, free (p.196, §11.208).";
+    const { free, paid } = allyDetermination(target.stats);
+    const who = target.controllerId ? "its player rolls" : "it rolls";
+    const glory = paid
+      ? ` Or spend 1 Glory to roll ${paid}d6${target.controllerId ? " (its player's call)" : " (ask the players to spend it)"}.`
+      : "";
+    return `Determination: ${who} ${free}d6, free (p.196).${glory} (§11.208)`;
+  }
   return target.threatClass === "T" || target.threatClass === "E"
     ? `Determination: needs 1 Ruin (p.323).${printed}`
     : `Determination: rolls as normal (p.323).${printed}`;
