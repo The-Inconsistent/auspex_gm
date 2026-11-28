@@ -1466,8 +1466,9 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      - **Followers come only from the GM.** An Agent's followers in a campaign are the Codex NPCs the GM gives them.
        A build's follower grants (Devotees, Core p.132; The Green Tide, p.115; a companion or familiar) are never
        fielded or listed by the app: the GM grants followers for the campaign, as the story gives them.
-     - **Open:** what an ally pays for Determination. A Threat's stat block prints "Spend 1 Ruin"; the stat block is
-       shown as printed until this is ruled.
+     - **Determination** is rolled with the NPC's own Toughness (p.196) and is up to whoever runs it. A follower its
+       player runs: the player rolls it, free, as for an Agent (p.196). An Ally or any ally the GM runs: the GM decides,
+       paying what its stat block prints (1 Ruin for a Troop or Elite, p.323) or letting it roll free.
      *User rulings, 2026-11-28.*
 
 ---
