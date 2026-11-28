@@ -11,8 +11,7 @@ type FollowersProps = {
 
 // SHEET › FOLLOWERS (issue #350, §11.208): each NPC the GM gave this Agent, with its full stat block when it has one.
 // Shown only when there is one. In a fight the Agent runs it unless the GM takes it for the story.
-// ponytail: no FROM YOUR TALENTS list (Devotees, The Green Tide): a build's follower grants resolve only against the
-// creation catalogue, which a phone doesn't hold; list them once the server sends them with the character.
+// A build's follower grants are never listed: followers come only from the GM's GIVE (§11.208).
 export function Followers({ npcs, tier }: FollowersProps) {
   const rules = useRules();
   const legend = rules.all.filter((r) => r.kind === "stat");
