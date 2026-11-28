@@ -7,6 +7,7 @@ import {
   hitDn,
   mobBonusDice,
   pcStatus,
+  sideOf,
   sustainPenalty,
   threatAttackPool,
   threatStatus,
@@ -203,8 +204,9 @@ export function AttackGuide({ state, attacker, target, run }: AttackGuideProps) 
             ) : (
               <>
                 Wrath Die 6 on a hit: <Term k="critical">Critical Hit</Term>
-                {attacker.kind === "pc" ? ", +1 Glory" : ""} (pp.183, 197): the CRIT panel below reads the d66; one that
-                doesn&apos;t beat Resilience still does 1 Wound (p.197). A 1: Complication (p.191).
+                {/* An Agent's or an ally's Critical earns the party Glory (§11.208). */}
+                {sideOf(attacker) === "agents" ? ", +1 Glory" : ""} (pp.183, 197): the CRIT panel below reads the d66;
+                one that doesn&apos;t beat Resilience still does 1 Wound (p.197). A 1: Complication (p.191).
               </>
             )}
           </p>
