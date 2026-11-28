@@ -6,6 +6,7 @@ import {
   effectiveStrength,
   hitDn,
   mobBonusDice,
+  allyDetermination,
   pcStatus,
   sideOf,
   sustainPenalty,
@@ -227,12 +228,15 @@ export function AttackGuide({ state, attacker, target, run }: AttackGuideProps) 
 function determination(target: Combatant) {
   if (target.kind === "pc") return "Determination: the Agent rolls Toughness dice on their phone (p.196).";
   const printed = target.stats?.determination ? ` Stat block: ${target.stats.determination}.` : "";
-  // An ally's Determination is up to whoever runs it, with its own Toughness (§11.208).
+  // An ally: its Toughness free, or its printed roll for 1 Glory instead of Ruin (§11.208).
   if (target.ally) {
-    const dice = target.stats ? ` (${target.stats.attributes.T} dice)` : "";
-    return target.controllerId
-      ? `Determination: its player rolls its Toughness${dice}, free as for an Agent (p.196, §11.208).`
-      : `Determination: your call for an ally you run: its Toughness${dice}, paying what its stat block prints or free (§11.208).${printed}`;
+    if (!target.stats) return "Determination: its Toughness in dice, free (p.196, §11.208).";
+    const { free, paid } = allyDetermination(target.stats);
+    const who = target.controllerId ? "its player rolls" : "it rolls";
+    const glory = paid
+      ? ` Or spend 1 Glory to roll ${paid}d6${target.controllerId ? " (its player's call)" : " (ask the players to spend it)"}.`
+      : "";
+    return `Determination: ${who} ${free}d6, free (p.196).${glory} (§11.208)`;
   }
   return target.threatClass === "T" || target.threatClass === "E"
     ? `Determination: needs 1 Ruin (p.323).${printed}`

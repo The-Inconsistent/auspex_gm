@@ -6,6 +6,7 @@ import { useState, type ChangeEvent } from "react";
 import {
   SKILLS,
   THREAT_CLASS_LABEL,
+  determinationBelowToughness,
   type PoolPresetTable,
   type Skill,
   type Threat,
@@ -513,6 +514,13 @@ export function ThreatForm({ draft: d, tier, wargear, ruinActions, fields, onCha
             value={d.determination ?? ""}
             onChange={(e) => set({ determination: e.target.value || undefined })}
           />
+          {/* A warning, never a refusal: a clone keeps its book line (§11.208). */}
+          {determinationBelowToughness(d) && (
+            <span className="dim">
+              Fewer dice than its Toughness ({d.attributes.T}): an NPC of your own should roll at least that many
+              (rules-flow §11.208).
+            </span>
+          )}
         </label>
         <label className="field">
           <span className="label">NOTE</span>
