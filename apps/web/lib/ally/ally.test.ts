@@ -48,18 +48,19 @@ test("+ FOLLOWERS skips an NPC already fielded and names one without a stat bloc
       npc("kx9", { kind: "bestiary", threatId: "servitor" }),
       npc("here", { kind: "bestiary", threatId: "servitor" }),
       npc("quick", { kind: "quick", tier: 2 }),
+      npc("arch", { kind: "archetype", archetypeId: "guard" }),
       { ...npc("other", { kind: "bestiary", threatId: "servitor" }), followsId: "a2" },
     ],
   } as never;
   const r = followersToAdd({
     codex,
-    bestiary: [{ id: "servitor" }] as never,
+    bestiary: [{ id: "servitor" }, { id: "archetype-guard" }] as never,
     agentIds: ["a1"],
     combatants: [threat({ npcId: "here" })] as never,
   });
   assert.deepEqual(
     r.add.map((a) => a.npc.id),
-    ["kx9"],
+    ["kx9", "arch"],
   );
   assert.deepEqual(r.noStats, ["quick"]);
   assert.equal(r.fielded, 1); // "here" is given and already in the fight

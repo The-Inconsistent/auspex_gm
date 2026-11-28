@@ -287,7 +287,6 @@ export function CodexEditor({
         <StatSourceField
           id={`f-${f.key}`}
           value={draft[f.key] as StatSource}
-          name={String(draft.name ?? "")}
           bestiary={bestiary}
           tier={tier}
           onChange={(v) => setField(f.key, v)}

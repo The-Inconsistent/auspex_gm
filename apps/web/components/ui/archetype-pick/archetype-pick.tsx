@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 
-import { CreationPayload, threatFromArchetype } from "@wg/shared";
+import { CreationPayload, threatFromArchetype, type Archetype } from "@wg/shared";
 
 import { FindField } from "@/components/ui/find-field/find-field";
 import type { ThreatDraft } from "@/components/ui/threat-builder/constants";
@@ -11,7 +11,7 @@ import { archetypeOptions } from "./constants";
 type ArchetypePickProps = {
   campaignId: string;
   tier: number;
-  onPick: (draft: ThreatDraft) => void;
+  onPick: (draft: ThreatDraft, archetype: Archetype) => void;
 };
 
 // FROM AN ARCHETYPE (Core p.326, rules-flow §11.209): find a Chapter 4 Archetype and get a stat block built from it.
@@ -58,6 +58,7 @@ export function ArchetypePick({ campaignId, tier, onPick }: ArchetypePickProps) 
         powers: creation.powers,
         wargear,
       }),
+      a,
     );
   };
 

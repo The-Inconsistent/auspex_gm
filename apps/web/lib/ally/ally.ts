@@ -1,4 +1,12 @@
-import { canBeEnemy, playerMayRun, type Codex, type Combatant, type FightsAs, type Threat } from "@wg/shared";
+import {
+  canBeEnemy,
+  npcThreatId,
+  playerMayRun,
+  type Codex,
+  type Combatant,
+  type FightsAs,
+  type Threat,
+} from "@wg/shared";
 
 export type Npc = Codex["npcs"][number];
 
@@ -10,12 +18,10 @@ export const FIGHTS_AS_HINT: Record<FightsAs, string> = {
   threat: "An enemy by default, but you can add it as an ally or give it when the story turns.",
 };
 
-// The stat block an NPC joins a fight with: its bestiary or custom threat in the merged bestiary, else null (a Quick NPC
+// The stat block an NPC joins a fight with: its bestiary, custom or Archetype threat in the merged bestiary, else null (a Quick NPC
 // or an NPC with no stats can be listed and given, but not fielded until it has a block, issue #350 step 4).
 export const npcStats = ({ npc, bestiary }: { npc: Npc; bestiary: Threat[] }): Threat | null =>
-  npc.statSource.kind === "bestiary"
-    ? (bestiary.find((t) => t.id === (npc.statSource as { threatId: string }).threatId) ?? null)
-    : null;
+  bestiary.find((t) => t.id === npcThreatId(npc.statSource)) ?? null;
 
 // What the picker offers for an NPC: an enemy only for a Threat, a player's hand only when its category allows it, and
 // the Agent it follows as the default runner (null: the GM).
