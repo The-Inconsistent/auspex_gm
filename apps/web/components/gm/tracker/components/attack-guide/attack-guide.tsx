@@ -227,8 +227,13 @@ export function AttackGuide({ state, attacker, target, run }: AttackGuideProps) 
 function determination(target: Combatant) {
   if (target.kind === "pc") return "Determination: the Agent rolls Toughness dice on their phone (p.196).";
   const printed = target.stats?.determination ? ` Stat block: ${target.stats.determination}.` : "";
-  // What an ally pays for Determination is not ruled yet (§11.208): show the stat block as printed and no price.
-  if (target.ally) return `Determination: what an ally pays is not ruled yet (§11.208).${printed}`;
+  // An ally's Determination is up to whoever runs it, with its own Toughness (§11.208).
+  if (target.ally) {
+    const dice = target.stats ? ` (${target.stats.attributes.T} dice)` : "";
+    return target.controllerId
+      ? `Determination: its player rolls its Toughness${dice}, free as for an Agent (p.196, §11.208).`
+      : `Determination: your call for an ally you run: its Toughness${dice}, paying what its stat block prints or free (§11.208).${printed}`;
+  }
   return target.threatClass === "T" || target.threatClass === "E"
     ? `Determination: needs 1 Ruin (p.323).${printed}`
     : `Determination: rolls as normal (p.323).${printed}`;
