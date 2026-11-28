@@ -1461,6 +1461,9 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
        an enemy by default, may join as an ally, and may be given. Giving does not change it. Players never see it.
      - **GIVE / TAKE BACK** a Codex NPC (`npc.give`, `npc.takeBack`) works as an item's (§11.112, §11.114): an open
        session, no Test; TAKE BACK any time. A given NPC reaches every phone, revealed or not, with its stat block.
+     - **Followers come only from the GM.** An Agent's followers in a campaign are the Codex NPCs the GM gives them.
+       A build's follower grants (Devotees, Core p.132; The Green Tide, p.115; a companion or familiar) are never
+       fielded or listed by the app: the GM grants followers for the campaign, as the story gives them.
      - **Open:** what an ally pays for Determination. A Threat's stat block prints "Spend 1 Ruin"; the stat block is
        shown as printed until this is ruled.
      *User rulings, 2026-11-28.*
