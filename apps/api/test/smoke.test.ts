@@ -4483,3 +4483,49 @@ test("allies: AWARE paid in Glory, an ambush counts them, stale asks go with the
   assert.ok((await gm.send({ type: "encounter.end" })).ok);
   await gm.until((s) => s.spendRequests.length === 0);
 });
+
+// Issue #356, rules-flow §11.209: an NPC's stat source can be an Archetype; the server derives its block at the Tier.
+test("an NPC's stats from an Archetype (issue #356)", async (t) => {
+  const gm = await newCampaign("Archetype NPC", 2, "10.19.9.1");
+  t.after(() => gm.socket.close());
+  const a = await gm.send({ type: "character.create", name: "Hero" });
+  assert.ok(a.ok && a.id);
+  const issued = await gm.send({ type: "token.issue", characterId: a.id });
+  assert.ok(issued.ok && issued.token);
+  const player = connect({ auth: { token: issued.token }, headers: { "cf-connecting-ip": "10.19.9.2" } });
+  t.after(() => player.socket.close());
+  await player.until((s) => s.characters.length === 1);
+
+  const statSource = { kind: "archetype", archetypeId: "sister-hospitaller" } as const;
+  const saved = await gm.send({ type: "codex.save", kind: "npc", data: { name: "Sister Vael", statSource } });
+  assert.ok(saved.ok && saved.id);
+  const blockOf = () => gm.codex()?.archetypeThreats.find((x) => x.id === "archetype-sister-hospitaller");
+  await eventually(
+    () => isDeepStrictEqual(gm.codex()?.npcs.find((x) => x.id === saved.id)?.statSource, statSource) && !!blockOf(),
+    "the archetype source comes back, with its derived block",
+  );
+  const woundsAt2 = blockOf()!.wounds;
+  assert.ok(woundsAt2 >= 2 + 2 * 2, `wounds at Tier 2 include 2 x Tier: ${woundsAt2}`);
+  // The block is book text the GM's seat only holds; a phone's codex carries none.
+  await eventually(() => player.codex() !== null, "the player's codex");
+  assert.deepEqual(player.codex()!.archetypeThreats, []);
+
+  const bad = await gm.send({
+    type: "codex.save",
+    kind: "npc",
+    data: { name: "Nobody", statSource: { kind: "archetype", archetypeId: "no-such-archetype" } },
+  });
+  assert.equal(bad.ok, false, "an unknown Archetype is refused");
+
+  // Fielded like a bestiary NPC: the snapshot is the derived block.
+  assert.ok((await gm.send({ type: "encounter.start" })).ok);
+  const fielded = await gm.send({ type: "combatant.addThreat", threatId: "archetype-sister-hospitaller", npcId: saved.id });
+  assert.ok(fielded.ok && fielded.id, JSON.stringify(fielded));
+  const c = threatOf(await gm.until((s) => !!threatOf(s)))!;
+  assert.equal(c.stats?.id, "archetype-sister-hospitaller");
+  assert.equal(c.stats?.wounds, woundsAt2);
+
+  // A Tier change rebroadcasts the codex with the block re-derived (2 Wounds per Tier).
+  assert.ok((await gm.send({ type: "campaign.update", tier: 3 })).ok);
+  await eventually(() => blockOf()?.wounds === woundsAt2 + 2, `the block follows the Tier (was ${woundsAt2})`);
+});
