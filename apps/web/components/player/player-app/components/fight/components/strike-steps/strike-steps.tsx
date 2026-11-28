@@ -95,9 +95,9 @@ export function StrikeSteps({ pool, strength, weapon: w, wounded, sustain, targe
             // The GM's attack guide says the same for a Troop attacker.
             "A Troop: no Critical Hits or Complications unless its stat block gives it a Wrath or Complication ability (p.323)."
           ) : (
+            // The Agent or an ally it runs: either Critical earns the party Glory (§11.208).
             <>
-              Wrath Die 6 on a hit: a <Term k="critical">Critical Hit</Term>
-              {by === "agent" ? ", +1 Glory" : ""} (pp.183, 197).
+              Wrath Die 6 on a hit: a <Term k="critical">Critical Hit</Term>, +1 Glory (pp.183, 197).
             </>
           )}
         </span>
