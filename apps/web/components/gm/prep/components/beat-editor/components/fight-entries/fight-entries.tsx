@@ -13,6 +13,7 @@ import {
   type Wargear,
 } from "@wg/shared";
 
+import { useGm } from "@/components/gm/gm-app/gm-context";
 import { FindField } from "@/components/ui/find-field/find-field";
 import { StatBlock } from "@/components/ui/stat-block/stat-block";
 import { RUIN_ACTIONS_TABLE, type ThreatDraft } from "@/components/ui/threat-builder/constants";
@@ -52,6 +53,7 @@ export function FightEntries({
   onChange,
   onDrafting,
 }: FightEntriesProps) {
+  const { campaignId } = useGm();
   const [open, setOpen] = useState<number | null>(null);
   // + NEW CUSTOM THREAT: closed, choosing how to start (clone, blank, quick), or writing that draft.
   const [building, setBuilding] = useState<"start" | ThreatDraft | null>(null);
@@ -280,6 +282,7 @@ export function FightEntries({
       {building === "start" && (
         <div className="panel pad stack">
           <ThreatStarts
+            campaignId={campaignId}
             bestiary={bestiary}
             tier={tier}
             full={customsFull}
