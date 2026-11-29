@@ -1,8 +1,18 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { threats } from "@wg/data";
-import { CUSTOM_PREFIX, CUSTOM_THREAT_CAP, isCustomThreatId, type Threat } from "@wg/shared";
+import { threats, wargear } from "@wg/data";
+import {
+  archetypeThreat,
+  archetypeThreatId,
+  CUSTOM_PREFIX,
+  CUSTOM_THREAT_CAP,
+  isArchetypeThreatId,
+  isCustomThreatId,
+  type Threat,
+} from "@wg/shared";
 
 export { CUSTOM_THREAT_CAP };
+import { campaign } from "../campaign/campaign.schema.ts";
+import { creation } from "../character/creation.service.ts";
 import { beat, npc } from "../codex/codex.schema.ts";
 import type { Db, Tx } from "../core/db.ts";
 import { fail } from "../core/errors.ts";
@@ -45,6 +55,16 @@ export async function loadThreats(
         ),
       );
     for (const r of rows) found.set(r.data.id, r.data);
+  }
+  // An Archetype's stat block, derived at the campaign's Tier from the creation catalogue (Core p.326, §11.209).
+  const archetypeIds = want.filter((id) => isArchetypeThreatId(id));
+  if (archetypeIds.length) {
+    const [c] = await conn.select({ tier: campaign.tier }).from(campaign).where(eq(campaign.id, campaignId));
+    const catalogue = { ...creation, wargear: [...wargear.values()] };
+    for (const id of archetypeIds) {
+      const a = creation.archetypes.find((x) => archetypeThreatId(x.id) === id);
+      if (a && c) found.set(id, archetypeThreat(a, c.tier, catalogue));
+    }
   }
   return found;
 }

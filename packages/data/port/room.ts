@@ -676,6 +676,13 @@ export function buildRoomDocument(
         reason: "a stat block no pack holds",
         line: `Stat block: ${src.threatId}`,
       });
+    // An Archetype's build (§11.209) is worked out by this app's server; the platform keeps it as a note.
+    else if (src.kind === "archetype")
+      lines.push({
+        path: `${p}.statSource`,
+        reason: "a stat block built from an Archetype",
+        line: `Stat block: the ${src.archetypeId} Archetype's suggested build (Core p.326)`,
+      });
     const faction = ref(`${p}.factionId`, n.factionId, factions);
     if (faction) fields.faction = faction;
     if (n.secrets) lines.push({ path: `${p}.secrets`, reason: "an NPC's secrets", line: `Secrets: ${n.secrets}` });

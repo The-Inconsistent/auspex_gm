@@ -259,6 +259,7 @@ test("toPlayerCodex: a handout with an audience reaches only those Agents", () =
   });
   const codex: Codex = {
     customThreats: [],
+    archetypeThreats: [],
     factions: [],
     adventures: [],
     locations: [],
@@ -288,6 +289,7 @@ test("toPlayerCodex: an Agent gets only the items given to them, without GM note
   });
   const codex: Codex = {
     customThreats: [],
+    archetypeThreats: [],
     factions: [],
     adventures: [],
     locations: [],
@@ -316,6 +318,7 @@ test("toPlayerCodex: every session's recap, never the GM's notes (issue #195)", 
   });
   const codex: Codex = {
     customThreats: [],
+    archetypeThreats: [],
     factions: [],
     adventures: [],
     locations: [],
@@ -346,6 +349,7 @@ test("toPlayerCodex: a shown mission without its premise or scenes, a hidden one
   });
   const codex: Codex = {
     customThreats: [],
+    archetypeThreats: [],
     factions: [],
     adventures: [a("shown", true), a("hidden", false)],
     locations: [],
@@ -382,6 +386,7 @@ test("the table screen's view (viewer null) carries no Agent's private data", ()
   assert.equal(v.encounter!.combatants.length, 2, "the hidden threat isn't sent");
   const codex: Codex = {
     customThreats: [],
+    archetypeThreats: [],
     factions: [],
     adventures: [],
     locations: [],
@@ -672,6 +677,7 @@ test("codex.save validates per kind; player codex drops secrets and unrevealed e
   assert.equal(beat([{ threatId: "ork-boy", count: 500, asMob: true }]), true, "a Mob is one row");
   const codex: Codex = {
     customThreats: [],
+    archetypeThreats: [],
     factions: [{ id: "f", name: "Mechanicus", keywords: [], stance: "rival", notes: "", secrets: "wants the tomb" }],
     adventures: [],
     locations: [],
@@ -743,6 +749,7 @@ test("a revealed place reaches phones without its hazards, notes or list (issue 
       items: [],
       sessions: [],
       customThreats: [],
+      archetypeThreats: [],
     },
     null,
   ).locations;
@@ -773,6 +780,7 @@ test("a revealed entry's picture reaches phones only once it's shown too (issue 
         items: [],
         sessions: [],
         customThreats: [],
+        archetypeThreats: [],
       },
       null,
     );
@@ -888,6 +896,7 @@ test("an item defaults to no Powers, and another Agent's phone doesn't get it (i
     items: [item],
     sessions: [],
     customThreats: [],
+    archetypeThreats: [],
   };
   assert.deepEqual(toPlayerCodex(codex, "b").items, []);
 });
@@ -1098,6 +1107,7 @@ test("toPlayerCodex: a given NPC reaches the phones with its stat block, FIGHTS 
     items: [],
     sessions: [],
     customThreats: [],
+    archetypeThreats: [],
   };
   const out = toPlayerCodex(codex, "ch-b").npcs;
   assert.deepEqual(

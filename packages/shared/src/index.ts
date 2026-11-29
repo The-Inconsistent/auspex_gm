@@ -32,3 +32,4 @@ export * from "./calendar.ts";
 export * from "./admin.ts";
 export * from "./mention.ts";
 export * from "./attack.ts";
+export * from "./archetype-npc.ts";

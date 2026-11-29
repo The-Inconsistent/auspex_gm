@@ -29,6 +29,8 @@ export function touches(a: Action): { state: boolean; codex: boolean } {
   // Saving a fielded NPC as an Ally hands its fight row back to the GM and drops its player's asks (§11.208): the state moves.
   if (a.type === "codex.save" && a.kind === "npc" && (a.data as { fightsAs?: string }).fightsAs === "ally")
     return { state: true, codex: true };
+  // The Tier moves the Archetype NPCs' stat blocks, which ride the codex (§11.209).
+  if (a.type === "campaign.update" || a.type === "campaign.ascend") return { state: true, codex: true };
   // A custom threat rides the codex snapshot (issue #43), so saving or deleting one only changes that.
   if (
     a.type === "codex.save" ||

@@ -7,6 +7,8 @@ import {
   Objectives,
   Overrides,
   StatSource,
+  isArchetypeThreatId,
+  npcThreatId,
   rankOf,
   withUpgrades,
   withWeaponEffects,
@@ -302,15 +304,24 @@ export async function loadCodex(campaignId: string): Promise<Codex> {
     db.select().from(session).where(eq(session.campaignId, campaignId)).orderBy(asc(session.number)),
     loadCustomThreats(db, campaignId),
   ]);
-  // A given NPC's stat block for its Agent's sheet (§11.208): a bestiary or custom threat, else none.
-  const followed = npcs.flatMap((n) => {
-    const src = n.followsId ? StatSource.safeParse(n.statSource) : null;
-    return src?.success && src.data.kind === "bestiary" ? [{ id: n.id, threatId: src.data.threatId }] : [];
+  // Each NPC's threat id: a bestiary, custom or Archetype one (§11.209), resolved in one lookup for a given NPC's sheet
+  // (§11.208) and for the Archetype blocks the GM's app shows.
+  const statIds = new Map(
+    npcs.flatMap((n) => {
+      const src = StatSource.safeParse(n.statSource);
+      const id = src.success ? npcThreatId(src.data) : null;
+      return id ? [[n.id, id] as const] : [];
+    }),
+  );
+  const wanted = npcs.flatMap((n) => {
+    const id = statIds.get(n.id);
+    return id && (n.followsId || isArchetypeThreatId(id)) ? [id] : [];
   });
-  const followerThreats = followed.length
-    ? await loadThreats(db, { campaignId, ids: followed.map((f) => f.threatId) })
-    : new Map<string, Threat>();
-  const followerStats = new Map(followed.map((f) => [f.id, followerThreats.get(f.threatId) ?? null]));
+  const statThreats = wanted.length ? await loadThreats(db, { campaignId, ids: wanted }) : new Map<string, Threat>();
+  const followerStats = new Map(
+    npcs.flatMap((n) => (n.followsId ? [[n.id, statThreats.get(statIds.get(n.id) ?? "") ?? null] as const] : [])),
+  );
+  const archetypeThreats = [...statThreats.values()].filter((t) => isArchetypeThreatId(t.id));
   const beats = adventures.length
     ? await db
         .select()
@@ -339,6 +350,7 @@ export async function loadCodex(campaignId: string): Promise<Codex> {
     handouts: handouts.map((h) => ({ ...strip(h), revealedAt: h.revealedAt?.toISOString() ?? null })),
     items: items.map(strip) as Codex["items"],
     customThreats,
+    archetypeThreats,
     sessions: sessions.map((s) => ({
       id: s.id,
       number: s.number,
