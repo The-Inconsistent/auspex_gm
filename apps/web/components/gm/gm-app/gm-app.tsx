@@ -80,13 +80,15 @@ export function GmApp({
   const [poolError, setPoolError] = useState<string | null>(null);
   const [deleted, setDeleted] = useState(false); // DELETE GAME went through: the server drops the room next
   const [begun, setBegun] = useState<Begun | null>(null); // the last scene begin, for SCENE's notice and UNDO, from SCENE or STORY
-  // The books' stat blocks plus the ones the GM wrote (issue #43), by name. Every picker, the NPC stat source and the
-  // stat block already read this one list, so nothing else needs to know about customs. Above the early return, since
-  // hooks run in the same order every render.
+  // The books' stat blocks, the ones the GM wrote (issue #43) and the ones the server derives for this table's Archetype
+  // NPCs (#356, rules-flow §11.209), by name. Every picker, the NPC stat source and the stat block already read this one
+  // list, so nothing else needs to know where a block came from. Above the early return, since hooks run in the same
+  // order every render.
   const customs = codex?.customThreats;
+  const derived = codex?.archetypeThreats;
   const allThreats = useMemo(
-    () => [...bestiary, ...(customs ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
-    [bestiary, customs],
+    () => [...bestiary, ...(customs ?? []), ...(derived ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    [bestiary, customs, derived],
   );
   const synced = !!state && !!codex;
   // A GO TO with an anchor (SETUP's `/party#ascend`): Next scrolls to it, but a fold must open and a field take focus.

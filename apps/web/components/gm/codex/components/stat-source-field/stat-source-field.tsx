@@ -1,8 +1,20 @@
 "use client";
 import { useState } from "react";
 
-import { QUICK_NPC, SKILLS, quickRow, type Skill, type StatSource, type Threat } from "@wg/shared";
+import {
+  CUSTOM_PREFIX,
+  QUICK_NPC,
+  SKILLS,
+  npcThreatId,
+  quickRow,
+  threatLabel,
+  type Skill,
+  type StatSource,
+  type Threat,
+} from "@wg/shared";
 
+import { useGm } from "@/components/gm/gm-app/gm-context";
+import { ArchetypePick } from "@/components/ui/archetype-pick/archetype-pick";
 import { NumberInput } from "@/components/ui/number-input/number-input";
 import { ThreatPicker } from "@/components/ui/threat-picker/threat-picker";
 
@@ -17,6 +29,7 @@ type StatSourceFieldProps = {
 const KINDS = [
   ["bestiary", "BESTIARY THREAT", "A threat from the books' stat blocks."],
   ["quick", "QUICK NPC", "Core p.326's row for a Tier."],
+  ["archetype", "ARCHETYPE", "Core p.326: an Archetype's suggested build, worked out at the campaign's Tier."],
   ["none", "NONE", "Talk only."],
 ] as const;
 const TIERS = Object.keys(QUICK_NPC).map(Number);
@@ -24,7 +37,11 @@ const TIERS = Object.keys(QUICK_NPC).map(Number);
 // Where an NPC's stats come from (issue #47). BESTIARY keeps the old source until a threat is picked, since a
 // bestiary source without a threat can't be saved.
 export function StatSourceField({ id, value, bestiary, tier, onChange }: StatSourceFieldProps) {
+  const { campaignId } = useGm();
   const [kind, setKind] = useState<StatSource["kind"]>(value.kind);
+
+  // The block the server derived for the picked Archetype, once the codex has brought it.
+  const archetypeBlock = bestiary.find((t) => t.id === npcThreatId(value));
 
   const pickKind = (k: StatSource["kind"]) => {
     setKind(k);
@@ -62,6 +79,25 @@ export function StatSourceField({ id, value, bestiary, tier, onChange }: StatSou
           label="PICK A THREAT…"
           onPick={(t) => onChange({ kind: "bestiary", threatId: t.id })}
         />
+      )}
+      {kind === "archetype" && (
+        <>
+          {value.kind === "archetype" ? (
+            <span className="dim">{archetypeBlock ? threatLabel(archetypeBlock) : "Worked out when saved."}</span>
+          ) : (
+            <span className="dim">
+              Pick an Archetype. Until then the NPC keeps its {value.kind.toUpperCase()} stat source.
+            </span>
+          )}
+          <ArchetypePick
+            campaignId={campaignId}
+            tier={tier}
+            onPick={(_, a) => onChange({ kind: "archetype", archetypeId: a.id })}
+          />
+        </>
+      )}
+      {kind === "bestiary" && value.kind === "bestiary" && value.threatId.startsWith(CUSTOM_PREFIX) && (
+        <span className="dim">Edit this stat block in CODEX › THREATS.</span>
       )}
       {kind === "quick" && value.kind === "quick" && (
         <div className="keys" style={{ alignItems: "center", paddingTop: 0 }}>

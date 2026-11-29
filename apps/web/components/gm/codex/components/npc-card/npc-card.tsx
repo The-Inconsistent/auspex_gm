@@ -1,4 +1,4 @@
-import { ATTITUDE_DN, quickRow, quickScaling, type Codex, type QuickRow, type Threat } from "@wg/shared";
+import { ATTITUDE_DN, npcThreatId, quickRow, quickScaling, type Codex, type QuickRow, type Threat } from "@wg/shared";
 
 import { PageCite } from "@/components/ui/page-cite/page-cite";
 import { StatBlock } from "@/components/ui/stat-block/stat-block";
@@ -31,6 +31,7 @@ const QUICK_COLUMNS: [keyof QuickRow, string][] = [
 // p.326's Quick NPC row with the Scaling Threats lines beside it, since a Quick NPC isn't fielded (rules-flow §11.88).
 export function NpcCard({ npc, adventures, bestiary, tier, players, send, onError }: NpcCardProps) {
   const s = npc.statSource;
+  const threatId = npcThreatId(s);
   const dn = ATTITUDE_DN[npc.attitude];
   return (
     <>
@@ -43,7 +44,7 @@ export function NpcCard({ npc, adventures, bestiary, tier, players, send, onErro
           </div>
         </div>
       )}
-      {s.kind === "bestiary" && <BestiaryStats threat={bestiary.find((t) => t.id === s.threatId)} tier={tier} />}
+      {threatId && <BestiaryStats threat={bestiary.find((t) => t.id === threatId)} tier={tier} />}
       {s.kind === "quick" && <QuickStats source={s} tier={tier} players={players} />}
       <AddToScene npc={npc} adventures={adventures} send={send} onError={onError} />
     </>

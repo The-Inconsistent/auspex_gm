@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 
-import type { Codex } from "@wg/shared";
+import { npcThreatId, type Codex } from "@wg/shared";
 
 import { sceneNumber } from "@/components/gm/prep/utils";
 import type { Send } from "@/hooks/use-table/use-table";
@@ -25,7 +25,7 @@ export function AddToScene({ npc, adventures, send, onError }: AddToSceneProps) 
   const adventure = adventures.find((a) => a.id === adventureId) ?? adventures[0];
   const beats = adventure?.beats ?? [];
   const beat = beats.find((b) => b.id === beatId) ?? beats[0];
-  const fieldable = npc.statSource.kind === "bestiary";
+  const fieldable = !!npcThreatId(npc.statSource);
 
   // Adventure select: the scene list follows it, starting at its first scene.
   const pickAdventure = (id: string) => {

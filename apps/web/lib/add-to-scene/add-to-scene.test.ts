@@ -30,7 +30,12 @@ test("ADD TO SCENE appends one named combatant and lists the NPC once", () => {
   assert.deepEqual(again.npcIds, ["n1"]);
 });
 
-test("ADD TO SCENE fields only bestiary NPCs (rules-flow §11.88)", () => {
+test("ADD TO SCENE fields an Archetype NPC by its derived threat id (rules-flow §11.209)", () => {
+  const data = addNpcToBeat(beat, npc({ kind: "archetype", archetypeId: "core-ork-boy" }))!;
+  assert.equal(data.encounter.at(-1)?.threatId, "archetype-core-ork-boy");
+});
+
+test("ADD TO SCENE fields only NPCs with a threat id (rules-flow §11.88) (rules-flow §11.88)", () => {
   assert.equal(addNpcToBeat(beat, npc({ kind: "quick", tier: 3 })), null);
   assert.equal(addNpcToBeat(beat, npc({ kind: "none" })), null);
 });
