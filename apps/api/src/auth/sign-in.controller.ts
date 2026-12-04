@@ -1,11 +1,22 @@
-import { Body, Controller, Get, Inject, Logger, NotFoundException, Post, Req, Res } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Logger,
+  NotFoundException,
+  Post,
+  Req,
+  Res,
+  UnauthorizedException,
+} from "@nestjs/common";
 import type { CookieOptions, Request, Response } from "express";
 import { z } from "zod";
 import { OIDC_TX_COOKIE, SESSION_COOKIE } from "@wg/auth/api";
 import { TableGateway } from "../table/table.gateway.ts";
-import { readCookie } from "./auth.service.ts";
+import { readCookie, signedInUser, COOKIE as GUEST_COOKIE } from "./auth.service.ts";
 import { SESSION_MAX_MS } from "./session.schema.ts";
-import { loadSignInConfig, safeReturnTo } from "./sign-in.rules.ts";
+import { idpAccountUrl, loadSignInConfig, safeReturnTo } from "./sign-in.rules.ts";
 import { endSessionByToken, signInFlows } from "./sign-in.service.ts";
 
 // Read once at boot (main.ts imports this through AppModule): a bad config refuses to boot; no config means sign-in
@@ -29,6 +40,21 @@ const landOn = (res: Response, signin: "failed" | "pending") => res.redirect(303
 export class SignInController {
   private readonly log = new Logger(SignInController.name);
   constructor(@Inject(TableGateway) private readonly table: TableGateway) {}
+
+  // Who is signed in on this browser: the lobby and /admin ask before reading anything else.
+  @Get("me")
+  async me(@Req() req: Request) {
+    const user = await signedInUser(req.headers);
+    if (!user) throw new UnauthorizedException();
+    return user;
+  }
+
+  // MANAGE ACCOUNT: the provider's own account pages (passkeys, name, recovery codes), which send the user back here.
+  @Get("account")
+  account(@Res() res: Response) {
+    if (!signIn) throw new NotFoundException();
+    res.redirect(303, idpAccountUrl(signIn.config));
+  }
 
   // A form POST from the web, never a link, so a foreign page can't start a sign-in. Its cookies are set for the
   // callback's origin, so it must come from there: a LAN address over http would lose them.
@@ -75,6 +101,8 @@ export class SignInController {
       : { ended: await endSessionByToken(token), redirect: "/" };
     await this.table.endSessions(ended);
     res.clearCookie(SESSION_COOKIE, COOKIE);
+    // A guest seat left on this device would bounce the lobby back into that table (app/leave).
+    res.clearCookie(GUEST_COOKIE, { path: "/" });
     res.redirect(303, redirect);
   }
 

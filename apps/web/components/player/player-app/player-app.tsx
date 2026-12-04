@@ -13,13 +13,13 @@ import {
 import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 
-import { Show, UserButton } from "@wg/auth/react";
 import { UNSEEN_ID, isRunBy, type RuleEntry } from "@wg/shared";
 
 import { HitSheet } from "@/components/player/hit-sheet/hit-sheet";
 import { PlayerSheet } from "@/components/player/player-sheet/player-sheet";
 import { TestPrompt } from "@/components/player/test-prompt/test-prompt";
 import { WhisperSheet } from "@/components/player/whisper-sheet/whisper-sheet";
+import { AccountMenu } from "@/components/ui/account-menu/account-menu";
 import { ArchivedBanner } from "@/components/ui/archived-banner/archived-banner";
 import { BooksProvider } from "@/components/ui/books-provider/books-provider";
 import { PictureProvider } from "@/components/ui/codex-picture/codex-picture";
@@ -39,7 +39,8 @@ import { VitalsStrip } from "./components/vitals-strip/vitals-strip";
 import { FOLD_UNDER_PX, PLAYER_TABS, TAB_PARAM, type PlayerTab } from "./constants";
 import { useTurnAlert } from "./hooks/use-turn-alert/use-turn-alert";
 
-type PlayerAppProps = { campaignId: string; characterId: string; rules: RuleEntry[] };
+// signedIn: an account holds this seat (Me.userId), not a guest QR.
+type PlayerAppProps = { campaignId: string; characterId: string; rules: RuleEntry[]; signedIn: boolean };
 
 const TAB_ICONS: Record<PlayerTab, LucideIcon> = {
   SHEET: ScrollText,
@@ -48,7 +49,7 @@ const TAB_ICONS: Record<PlayerTab, LucideIcon> = {
   RULES: BookOpen,
 };
 
-export function PlayerApp({ campaignId, characterId, rules }: PlayerAppProps) {
+export function PlayerApp({ campaignId, characterId, rules, signedIn }: PlayerAppProps) {
   const { state, codex, online, send, books, requestPage } = useTable(campaignId);
   const params = useSearchParams();
   const tab = PLAYER_TABS.find((t) => t.toLowerCase() === params.get(TAB_PARAM)) ?? "SHEET";
@@ -136,18 +137,16 @@ export function PlayerApp({ campaignId, characterId, rules }: PlayerAppProps) {
                 <div className="pl-top">
                   {/* Signed-in players also get the lobby and account menu. LEAVE gives up the seat: the Agent goes
                   back to reserve and the room QR offers it again; /leave then forgets a guest's cookie. */}
-                  <Show when="signed-in">
+                  {signedIn && (
                     <a href="/" className="pl-ic" aria-label="Back to lobby">
                       <ChevronLeft size={20} aria-hidden />
                     </a>
-                  </Show>
+                  )}
                   <div className="pl-where">
                     <span className="label">{state.campaign.name.toUpperCase()}</span>
                     <span className="mono pl-status">{status}</span>
                   </div>
-                  <Show when="signed-in">
-                    <UserButton />
-                  </Show>
+                  {signedIn && <AccountMenu />}
                   <button
                     type="button"
                     className="pl-ic"

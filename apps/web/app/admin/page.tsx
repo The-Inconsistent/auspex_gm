@@ -1,10 +1,9 @@
 import { redirect } from "next/navigation";
 
-import { signedInUserId } from "@wg/auth/next";
 import { AdminCampaign, AdminEvent, AdminUser } from "@wg/shared";
 
 import { JOIN_ERRORS } from "@/app/constants";
-import { apiGet } from "@/app/server-api";
+import { apiGet, signedInUserId } from "@/app/server-api";
 import { AdminView } from "@/components/admin/admin-view/admin-view";
 import { StatusScreen } from "@/components/ui/status-screen/status-screen";
 
@@ -17,7 +16,7 @@ async function loadAdmin() {
   }
 }
 
-// /admin: users, games and the admin log for a Clerk admin. Anyone else (the api answers 401 or 403) goes home.
+// /admin: users, games and the admin log for an admin. Anyone else (the api answers 401 or 403) goes home.
 export default async function Admin() {
   const userId = await signedInUserId();
   if (!userId) redirect("/");

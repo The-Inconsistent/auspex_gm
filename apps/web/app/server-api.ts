@@ -1,15 +1,16 @@
 import { cookies, headers as requestHeaders } from "next/headers";
 
-import { sessionToken } from "@wg/auth/next";
+import { SESSION_COOKIE } from "@wg/auth/api";
 import { CreationPayload, FactionPresets, PlaceSummary, RuleEntry, ScenePresets } from "@wg/shared";
 
 import { API_ORIGIN, TOKEN_COOKIE } from "@/app/constants";
 
-// GET an api route as the caller, from the server: their Clerk session as a Bearer token, and the guest cookie
-// (httpOnly, so only the server can forward it). Plus the caller's IP, which the api rate-limits by (core/rate-limit.ts).
+// GET an api route as the caller, from the server: their session as a Bearer token, and the guest cookie (both
+// httpOnly, so only the server can forward them). Plus the caller's IP, which the api rate-limits by (core/rate-limit.ts).
 export async function apiGet(path: string) {
-  const token = await sessionToken();
-  const guest = (await cookies()).get(TOKEN_COOKIE)?.value;
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)?.value;
+  const guest = jar.get(TOKEN_COOKIE)?.value;
   const ip = (await requestHeaders()).get("cf-connecting-ip");
   const headers: Record<string, string> = {};
   if (ip) headers["cf-connecting-ip"] = ip;
@@ -21,6 +22,18 @@ export async function apiGet(path: string) {
 
 // Rules reference for any seat, in file order (the stat legend reads in printed order; the RULES tab sorts by name).
 // Empty on failure; the RULES tab then says so.
+// The signed-in user's id, or null: no session, an expired one, or an api that can't be reached.
+export async function signedInUserId(): Promise<string | null> {
+  if (!(await cookies()).has(SESSION_COOKIE)) return null;
+  try {
+    const res = await apiGet("/api/auth/me");
+    const me: unknown = res.ok ? await res.json() : null;
+    return me && typeof me === "object" && "userId" in me && typeof me.userId === "string" ? me.userId : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function loadRules(campaignId: string): Promise<RuleEntry[]> {
   try {
     const res = await apiGet(`/api/campaigns/${campaignId}/rules`);

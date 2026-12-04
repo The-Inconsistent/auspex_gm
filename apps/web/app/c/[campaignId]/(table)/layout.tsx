@@ -119,5 +119,12 @@ export default async function Table({ params, children }: TableProps) {
   // The TV in the middle of the table: a guest "screen" seat, read-only, no character.
   if (me.role === "screen") return <TableScreen campaignId={me.campaignId} />;
   if (!me.characterId) return <StatusScreen text="NO CHARACTER YET. ASK YOUR GM." />;
-  return <PlayerApp campaignId={me.campaignId} characterId={me.characterId} rules={await loadRules(me.campaignId)} />;
+  return (
+    <PlayerApp
+      campaignId={me.campaignId}
+      characterId={me.characterId}
+      rules={await loadRules(me.campaignId)}
+      signedIn={me.userId !== null}
+    />
+  );
 }

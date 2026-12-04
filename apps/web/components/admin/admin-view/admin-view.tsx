@@ -2,9 +2,9 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { UserButton } from "@wg/auth/react";
 import type { AdminCampaign, AdminEvent, AdminUser } from "@wg/shared";
 
+import { AccountMenu } from "@/components/ui/account-menu/account-menu";
 import { ThemeToggle } from "@/components/ui/theme-toggle/theme-toggle";
 
 import { ADMIN_TABS, type AdminTab } from "./constants";
@@ -42,7 +42,7 @@ export function AdminView({ selfId, users, campaigns, events }: AdminViewProps) 
           AUSPEX <span className="dim">· ADMIN</span>
         </div>
         <ThemeToggle />
-        <UserButton />
+        <AccountMenu />
       </header>
 
       <nav className="tabs" role="tablist" aria-label="Admin sections">

@@ -38,7 +38,7 @@ async function call(path: string, init: RequestInit): Promise<ActionResult> {
 }
 
 // One housekeeping action at one game, as its GM (POST /api/admin/campaigns/:id/action). The browser reaches the api
-// through Next's /api rewrite with the Clerk __session cookie riding along, as the library builder's calls do.
+// through Next's /api rewrite with the session cookie riding along, as the library builder's calls do.
 export function adminAction({ campaignId, action }: { campaignId: string; action: AdminActionInput }) {
   return call(`/api/admin/campaigns/${encodeURIComponent(campaignId)}/action`, {
     method: "POST",

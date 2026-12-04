@@ -64,22 +64,6 @@
   --serif: var(--font-serif), Georgia, serif;
   --display: var(--font-display), Georgia, serif;
   --mono: var(--font-mono), ui-monospace, "SF Mono", monospace;
-  /* Clerk sign-in / user menu, themed from the tokens above. */
-  --clerk-color-primary: var(--red-fill);
-  --clerk-color-primary-foreground: var(--bone);
-  --clerk-color-background: var(--vellum);
-  --clerk-color-foreground: var(--ink);
-  --clerk-color-muted-foreground: var(--ink-3);
-  --clerk-color-muted: var(--vellum-2);
-  --clerk-color-input: var(--vellum);
-  --clerk-color-input-foreground: var(--ink);
-  --clerk-color-border: var(--line);
-  --clerk-color-neutral: var(--ink-3);
-  --clerk-color-danger: var(--red);
-  --clerk-color-ring: var(--red);
-  --clerk-color-modal-backdrop: var(--overlay);
-  --clerk-font-family: var(--serif);
-  --clerk-border-radius: 2px;
 }
 
 /* Vigil: the night set for dim tables. Same roles, charred page and bone ink. Set by the system preference unless the
@@ -2249,4 +2233,21 @@ pre.text.bld-rules {
   white-space: normal;
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+
+/* The account menu (components/ui/account-menu), under the header's right edge like the player's menu (.pl-menu). */
+.account-menu:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+.account-menu {
+  position: fixed;
+  inset: auto 8px auto auto;
+  top: calc(52px + env(safe-area-inset-top, 0px));
+  margin: 0;
+  gap: 8px;
+  padding: 10px;
+  background: var(--iron);
+  color: var(--bone);
+  border: 1px solid var(--bone-line);
 }

@@ -25,7 +25,7 @@ export type Send = (a: ActionInput) => Promise<ActionResult>;
 export type RequestPage = (p: BookPage) => Promise<BookReply>;
 export type RenderPage = (p: BookPage) => Promise<BookReply>;
 
-// One socket per tab, for one table. The browser's cookies authenticate it (Clerk's `__session`, or a guest's QR
+// One socket per tab, for one table. The browser's cookies authenticate it (the api's session cookie, or a guest's QR
 // cookie); the server sends a full snapshot on connect and after every change, so reconnecting needs no extra logic.
 export function useTable(campaignId: string) {
   const socket = useRef<Socket | null>(null);

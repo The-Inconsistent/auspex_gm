@@ -6,6 +6,7 @@ import type { AcceptInvite, InvitePreview } from "@wg/shared";
 
 import { RulesProvider } from "@/components/ui/rules-provider/rules-provider";
 import { Term } from "@/components/ui/term/term";
+import { SignInButton } from "@/components/ui/sign-in-button/sign-in-button";
 
 import { AgentCard } from "./components/agent-card/agent-card";
 
@@ -62,9 +63,7 @@ export function InviteAccept({ code, preview: p }: InviteAcceptProps) {
 
           {!p.member && !p.signedIn && (
             <div className="stack">
-              <a className="btn primary" href={`/sign-in?redirect_url=${encodeURIComponent(here)}`}>
-                SIGN IN TO JOIN
-              </a>
+              <SignInButton returnTo={here} label="SIGN IN TO JOIN" />
               {p.allowGuests ? (
                 <div className="dim">Or join as a guest below: no account, this device only.</div>
               ) : (
