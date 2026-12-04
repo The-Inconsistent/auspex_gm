@@ -15,10 +15,18 @@ import {
 } from "@nestjs/common";
 import type { Request } from "express";
 import { z } from "zod";
-import { ADMIN_ACTIONS, Action } from "@wg/shared";
+import { ADMIN_ACTIONS, Action, LinkPending } from "@wg/shared";
 import { signedInUser } from "../auth/auth.service.ts";
 import { TableGateway } from "../table/table.gateway.ts";
-import { adminAction, listCampaigns, listEvents, listUsers, removeSeats } from "./admin.service.ts";
+import {
+  adminAction,
+  linkPending,
+  listCampaigns,
+  listEvents,
+  listPending,
+  listUsers,
+  removeSeats,
+} from "./admin.service.ts";
 
 const Id = z.uuid();
 const UserId = z.string().min(1).max(100);
@@ -51,6 +59,23 @@ export class AdminController {
     if (!userId.success) throw new BadRequestException("Not a user id");
     if (userId.data === admin.userId) throw new BadRequestException("You can't remove yourself");
     return removeSeats(this.table, { adminId: admin.userId, userId: userId.data });
+  }
+
+  // InconsisID accounts that signed in without an invite (issue #361).
+  @Get("pending")
+  async pending(@Req() req: Request) {
+    await this.admin(req);
+    return listPending();
+  }
+
+  // Lets one in: linked to an old user, or as a new one.
+  @Post("pending/link")
+  @HttpCode(200)
+  async link(@Req() req: Request, @Body() body: unknown) {
+    const admin = await this.admin(req);
+    const parsed = LinkPending.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(z.prettifyError(parsed.error));
+    return linkPending({ adminId: admin.userId, ...parsed.data });
   }
 
   @Get("campaigns")

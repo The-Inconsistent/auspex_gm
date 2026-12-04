@@ -2251,3 +2251,13 @@ pre.text.bld-rules {
   color: var(--bone);
   border: 1px solid var(--bone-line);
 }
+/* Where the browser can, under the button that opened it (a popovertarget is its implicit anchor); elsewhere it stays
+   at the right edge above. */
+@supports (position-area: bottom) {
+  .account-menu {
+    inset: auto;
+    margin: 4px 0 0;
+    position-area: bottom span-left;
+    position-try-fallbacks: flip-block;
+  }
+}

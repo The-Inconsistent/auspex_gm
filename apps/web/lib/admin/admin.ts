@@ -1,4 +1,4 @@
-import { RemovedSeats, type ActionResult, type AdminActionInput } from "@wg/shared";
+import { RemovedSeats, type ActionResult, type AdminActionInput, type LinkPending } from "@wg/shared";
 
 const NO_SIGNAL = "No signal";
 
@@ -50,6 +50,15 @@ export function adminAction({ campaignId, action }: { campaignId: string; action
 // Takes a user out of every game (DELETE /api/admin/users/:id/seats).
 export function removeSeats(userId: string) {
   return call(`/api/admin/users/${encodeURIComponent(userId)}/seats`, { method: "DELETE" });
+}
+
+// Lets a waiting InconsisID account in, as an old user or a new one (POST /api/admin/pending/link, issue #361).
+export function linkPending(link: LinkPending) {
+  return call("/api/admin/pending/link", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(link),
+  });
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

@@ -190,6 +190,40 @@ describe("the invite-only link and the session", { skip: !(await reachable()) &&
     assert.deepEqual([u?.name, u?.role], ["Old GM", "creator"], "no name from the provider keeps the old one");
   });
 
+  test("an admin lets a waiting account in, as an old user or a new one, once", async () => {
+    const { linkPending } = await import("../src/admin/admin.service.ts");
+    const { adminEvent } = await import("../src/admin/admin.schema.ts");
+    const old = `user_${newSecret()}`; // a Clerk user with seats from before
+    users.push(old);
+    await db.insert(appUser).values({ id: old, name: "Old Player" });
+    const ana = newSub();
+    await link(ana, null);
+    assert.deepEqual(await linkPending({ adminId: "admin-test", iss: ISS, sub: ana, userId: old }), {
+      ok: true,
+      notices: ["Ana can sign in now"],
+    });
+    assert.equal((await pending(ana)).length, 0);
+    assert.equal(await link(ana, null), old, "the next sign-in is the old user");
+    const [logged] = await db.select().from(adminEvent).where(eq(adminEvent.targetUserId, old));
+    assert.equal(logged?.action, "identity.link");
+    await db.delete(adminEvent).where(eq(adminEvent.actorUserId, "admin-test"));
+
+    const bea = newSub();
+    await link(bea, null, "Bea");
+    assert.equal(
+      (await linkPending({ adminId: "admin-test", iss: ISS, sub: bea, userId: old })).ok,
+      false,
+      "old is taken",
+    );
+    assert.equal((await pending(bea)).length, 1, "a refusal leaves it waiting");
+    assert.equal((await linkPending({ adminId: "admin-test", iss: ISS, sub: bea, userId: "nobody" })).ok, false);
+    assert.equal((await linkPending({ adminId: "admin-test", iss: ISS, sub: bea, userId: null })).ok, true);
+    const beaUser = await link(bea, null);
+    assert.ok(beaUser && beaUser !== old);
+    assert.equal((await linkPending({ adminId: "admin-test", iss: ISS, sub: bea, userId: null })).ok, false, "gone");
+    await db.delete(adminEvent).where(eq(adminEvent.actorUserId, "admin-test"));
+  });
+
   test("a session reads as its user with the user's role, and not once it has expired", async () => {
     const userId = `user_${newSecret()}`;
     users.push(userId);

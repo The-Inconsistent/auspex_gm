@@ -1,6 +1,17 @@
-import { desc, eq } from "drizzle-orm";
-import type { Action, ActionResult, AdminCampaign, AdminEvent, AdminUser, RemovedSeats } from "@wg/shared";
+import { randomUUID } from "node:crypto";
+import { and, desc, eq } from "drizzle-orm";
+import type {
+  Action,
+  ActionResult,
+  AdminCampaign,
+  AdminEvent,
+  AdminPending,
+  AdminUser,
+  LinkPending,
+  RemovedSeats,
+} from "@wg/shared";
 import { appUser, membership } from "../auth/auth.schema.ts";
+import { identityLink, pendingIdentity } from "../auth/session.schema.ts";
 import type { Ctx } from "../auth/auth.service.ts";
 import { campaign, session } from "../campaign/campaign.schema.ts";
 import { character } from "../character/character.schema.ts";
@@ -10,8 +21,9 @@ import { adminEvent } from "./admin.schema.ts";
 
 // Every user the app has seen, with the games they sit at, by name.
 export async function listUsers(): Promise<AdminUser[]> {
-  const [users, seats] = await Promise.all([
+  const [users, links, seats] = await Promise.all([
     db.select().from(appUser),
+    db.select({ userId: identityLink.userId }).from(identityLink),
     db
       .select({
         userId: membership.userId,
@@ -28,12 +40,61 @@ export async function listUsers(): Promise<AdminUser[]> {
       id: u.id,
       name: u.name,
       role: u.role,
+      linked: links.some((l) => l.userId === u.id),
       lastSeenAt: u.lastSeenAt.toISOString(),
       seats: seats
         .filter((s) => s.userId === u.id)
         .map(({ campaignId, campaignName, role }) => ({ campaignId, campaignName, role })),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// InconsisID accounts waiting for an admin, most recent first (issue #361).
+export async function listPending(): Promise<AdminPending[]> {
+  const rows = await db.select().from(pendingIdentity).orderBy(desc(pendingIdentity.lastSeenAt));
+  return rows.map((p) => ({
+    iss: p.iss,
+    sub: p.sub,
+    name: p.name,
+    createdAt: p.createdAt.toISOString(),
+    lastSeenAt: p.lastSeenAt.toISOString(),
+  }));
+}
+
+// A waiting account becomes a user: an old one (a Clerk user, who keeps their seats and library) or a new one. Logged,
+// like the housekeeping at a table. The user signs in again to get a session.
+export async function linkPending({
+  adminId,
+  iss,
+  sub,
+  userId,
+}: LinkPending & { adminId: string }): Promise<ActionResult> {
+  return db.transaction(async (tx) => {
+    if (userId) {
+      const [u] = await tx.select({ id: appUser.id }).from(appUser).where(eq(appUser.id, userId));
+      if (!u) return { ok: false, error: "No such user" };
+      const [taken] = await tx
+        .select({ sub: identityLink.sub })
+        .from(identityLink)
+        .where(and(eq(identityLink.userId, userId), eq(identityLink.iss, iss)));
+      if (taken) return { ok: false, error: "That user already has an InconsisID account" };
+    }
+    const [p] = await tx
+      .delete(pendingIdentity)
+      .where(and(eq(pendingIdentity.iss, iss), eq(pendingIdentity.sub, sub)))
+      .returning();
+    if (!p) return { ok: false, error: "That sign-in isn't waiting any more" };
+    const target = userId ?? randomUUID();
+    if (!userId) await tx.insert(appUser).values({ id: target, name: p.name });
+    await tx.insert(identityLink).values({ iss, sub, userId: target });
+    await tx.insert(adminEvent).values({
+      actorUserId: adminId,
+      action: userId ? "identity.link" : "identity.allow",
+      targetUserId: target,
+      detail: `${p.name} (InconsisID ${sub})`,
+    });
+    return { ok: true, notices: [`${p.name} can sign in now`] };
+  });
 }
 
 // Every game, newest activity first. ponytail: three whole-table reads, fine for a table of friends; page it past a few hundred games

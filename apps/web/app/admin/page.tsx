@@ -1,16 +1,21 @@
 import { redirect } from "next/navigation";
 
-import { AdminCampaign, AdminEvent, AdminUser } from "@wg/shared";
+import { AdminCampaign, AdminEvent, AdminPending, AdminUser } from "@wg/shared";
 
 import { JOIN_ERRORS } from "@/app/constants";
 import { apiGet, signedInUserId } from "@/app/server-api";
 import { AdminView } from "@/components/admin/admin-view/admin-view";
 import { StatusScreen } from "@/components/ui/status-screen/status-screen";
 
-// The three reads, or null when the api can't be reached.
+// The four reads, or null when the api can't be reached.
 async function loadAdmin() {
   try {
-    return await Promise.all([apiGet("/api/admin/users"), apiGet("/api/admin/campaigns"), apiGet("/api/admin/events")]);
+    return await Promise.all([
+      apiGet("/api/admin/users"),
+      apiGet("/api/admin/campaigns"),
+      apiGet("/api/admin/events"),
+      apiGet("/api/admin/pending"),
+    ]);
   } catch {
     return null;
   }
@@ -26,11 +31,21 @@ export default async function Admin() {
   if (res.some((r) => r.status === 401 || r.status === 403)) redirect("/");
   if (res.some((r) => !r.ok)) return <StatusScreen text={JOIN_ERRORS.nosignal} />;
 
-  const [users, campaigns, events] = [
+  const [users, campaigns, events, pending] = [
     AdminUser.array().safeParse(await res[0].json().catch(() => null)),
     AdminCampaign.array().safeParse(await res[1].json().catch(() => null)),
     AdminEvent.array().safeParse(await res[2].json().catch(() => null)),
+    AdminPending.array().safeParse(await res[3].json().catch(() => null)),
   ];
-  if (!users.success || !campaigns.success || !events.success) return <StatusScreen text={JOIN_ERRORS.nosignal} />;
-  return <AdminView selfId={userId} users={users.data} campaigns={campaigns.data} events={events.data} />;
+  if (!users.success || !campaigns.success || !events.success || !pending.success)
+    return <StatusScreen text={JOIN_ERRORS.nosignal} />;
+  return (
+    <AdminView
+      selfId={userId}
+      users={users.data}
+      campaigns={campaigns.data}
+      events={events.data}
+      pending={pending.data}
+    />
+  );
 }
