@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import type { AdminCampaign, AdminEvent, AdminUser } from "@wg/shared";
+import type { AdminCampaign, AdminEvent, AdminPending, AdminUser } from "@wg/shared";
 
 import { AccountMenu } from "@/components/ui/account-menu/account-menu";
 import { ThemeToggle } from "@/components/ui/theme-toggle/theme-toggle";
@@ -13,11 +13,17 @@ import { GamesTab } from "./components/games-tab/games-tab";
 import { UsersTab } from "./components/users-tab/users-tab";
 import { useAdminCall } from "./hooks/use-admin-call/use-admin-call";
 
-type AdminViewProps = { selfId: string; users: AdminUser[]; campaigns: AdminCampaign[]; events: AdminEvent[] };
+type AdminViewProps = {
+  selfId: string;
+  users: AdminUser[];
+  campaigns: AdminCampaign[];
+  events: AdminEvent[];
+  pending: AdminPending[];
+};
 
-// /admin: every user and every game on this server, for a Clerk admin. The data is read on the server (app/admin/page),
+// /admin: every user and every game on this server, for an admin. The data is read on the server (app/admin/page),
 // and every change goes through /api/admin, then the page is read again.
-export function AdminView({ selfId, users, campaigns, events }: AdminViewProps) {
+export function AdminView({ selfId, users, campaigns, events, pending }: AdminViewProps) {
   const [tab, setTab] = useState<AdminTab>("GAMES");
   const call = useAdminCall();
   const names = new Map(users.map((u) => [u.id, u.name]));
@@ -57,6 +63,7 @@ export function AdminView({ selfId, users, campaigns, events }: AdminViewProps) 
             onClick={() => setTab(t)}
           >
             {t} · {t === "USERS" ? users.length : campaigns.length}
+            {t === "USERS" && pending.length > 0 && ` · ${pending.length} WAITING`}
           </button>
         ))}
       </nav>
@@ -68,7 +75,7 @@ export function AdminView({ selfId, users, campaigns, events }: AdminViewProps) 
       )}
 
       <div id="admin-panel" role="tabpanel" aria-labelledby={`admin-tab-${tab}`} className="stack">
-        {tab === "USERS" && <UsersTab selfId={selfId} users={users} call={call} />}
+        {tab === "USERS" && <UsersTab selfId={selfId} users={users} pending={pending} call={call} />}
         {tab === "GAMES" && <GamesTab campaigns={campaigns} users={users} call={call} />}
       </div>
 
