@@ -1,7 +1,6 @@
-# Build context = repo root:
-#   docker build -f apps/web/Dockerfile --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_… .
-# Both are baked in at build time: the publishable key into the client bundle, and API_ORIGIN into the rewrites
-# (next.config.ts), which Next freezes into the routes manifest. The runtime API_ORIGIN (compose) serves apiGet.
+# Build context = repo root:  docker build -f apps/web/Dockerfile .
+# API_ORIGIN is baked in at build time, into the rewrites (next.config.ts), which Next freezes into the routes
+# manifest. The runtime API_ORIGIN (compose) serves apiGet. Sign-in needs nothing here: the api runs it.
 
 # Node base with Bun copied in: Bun installs, Node runs `next build` (Bun 1.3 crashes with SIGTRAP running Next's
 # build itself when there is no node binary to hand the shebang to).
@@ -21,11 +20,8 @@ FROM base AS builder
 COPY --from=pruner /app/out/json/ .
 RUN bun install --no-verify
 COPY --from=pruner /app/out/full/ .
-ARG NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
 ARG API_ORIGIN=http://api:4000
-ENV NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY API_ORIGIN=$API_ORIGIN
-# Without the key the build still succeeds, and every page is a 500 "Missing publishableKey" in prod.
-RUN test -n "$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY" || { echo "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY is empty: set CLERK_PUBLISHABLE_KEY in the prod environment (docs/deploy.md)"; exit 1; }
+ENV NEXT_TELEMETRY_DISABLED=1 API_ORIGIN=$API_ORIGIN
 RUN bunx turbo run build --filter=@wg/web
 
 FROM node:22-bookworm-slim

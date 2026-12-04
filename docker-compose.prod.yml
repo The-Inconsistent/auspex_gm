@@ -10,9 +10,9 @@
 # (next.config.ts) proxy /api and /socket.io to it, websockets included, so the site stays one origin for the
 # httpOnly guest cookie.
 #
-# Secrets (set in the Dockhand stack env, never in git): WG_DB_PASSWORD, ADMIN_KEY, CLERK_SECRET_KEY, CLERK_JWT_KEY.
-# CLERK_JWT_KEY is the PEM in any shape (newlines, spaces, or the bare base64): pemBody() in packages/auth normalises it.
-# Never set CLERK_TEST_SECRET here: the api refuses to start with it in production.
+# Secrets (set in the Dockhand stack env, never in git): WG_DB_PASSWORD, ADMIN_KEY, IDP_CLIENT_JWK (the api's private
+# ES256 JWK at InconsisID, one line of JSON; Compose hands it to the api as a file, as the SDK wants, docs/deploy.md).
+# Never set AUTH_TEST_SECRET here: the api refuses to start with it in production.
 name: auspex
 
 services:
@@ -25,22 +25,31 @@ services:
       ADMIN_KEY: ${ADMIN_KEY}
       WEB_ORIGIN: ${WEB_ORIGIN:-https://auspex.ydothien.work}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
-      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY}
-      CLERK_JWT_KEY: ${CLERK_JWT_KEY}
+      # Sign-in through InconsisID (issue #361); the client `auspex` is registered there with this callback, the
+      # post-logout URI https://auspex.ydothien.work/ and the back-channel …/api/auth/backchannel-logout.
+      IDP_SIGN_IN: "1"
+      IDP_ISSUER: ${IDP_ISSUER:-https://auth.inconsistable.app}
+      IDP_CLIENT_ID: ${IDP_CLIENT_ID:-auspex}
+      IDP_REDIRECT_URI: ${IDP_REDIRECT_URI:-https://auspex.ydothien.work/api/auth/callback}
+      IDP_CLIENT_JWK_FILE: /run/secrets/idp_client_jwk
+    secrets: [idp_client_jwk]
     # No `ports:` on purpose: only web reaches it, over the stack's default network.
     networks: [default, internal]
 
   web:
-    # Baked in at build: the Clerk publishable key and API_ORIGIN=http://api:4000 for the rewrites.
+    # Baked in at build: API_ORIGIN=http://api:4000 for the rewrites.
     image: ghcr.io/the-inconsistent/glory-gm-web:latest
     restart: unless-stopped
     depends_on: [api]
     environment:
       # Server-side apiGet (app/server-api.ts) calls the api directly over the stack network.
       API_ORIGIN: http://api:4000
-      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY}
     ports:
       - "3004:3000"
+
+secrets:
+  idp_client_jwk:
+    environment: IDP_CLIENT_JWK
 
 networks:
   # The green-orange stack's network, so `postgres` resolves by alias. Its name is project-prefixed, so a local run

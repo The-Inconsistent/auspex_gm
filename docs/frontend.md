@@ -5,7 +5,7 @@ api in [backend.md](backend.md), the rules functions in [game-logic.md](game-log
 [development.md](development.md). The binding style rules are in
 [`.claude/frontend-code-style.md`](../.claude/frontend-code-style.md).
 
-Stack: Next.js 16 (App Router), React 19, Clerk through `@wg/auth`, `socket.io-client`, `qrcode`, `lucide-react` (icons), and plain CSS in
+Stack: Next.js 16 (App Router), React 19, `socket.io-client`, `qrcode`, `lucide-react` (icons), and plain CSS in
 `app/globals.css`. There is no UI framework, no client-side data reads and no client router beyond tab state. `/` is the
 lobby, and one table page (`/c/<campaignId>`) renders either the GM app or the player app, depending on the caller's
 seat.
@@ -16,35 +16,38 @@ seat.
 
 | Path | File | Kind | Job |
 |---|---|---|---|
-| `/` | `app/page.tsx` | Server Component | The lobby for a signed-in user, a redirect to a returning guest's table, or a sign-in landing |
+| `/` | `app/page.tsx` | Server Component | The lobby for a signed-in user, a redirect to a returning guest's table, or a sign-in landing (SIGN IN is a form POST to the api, so the web has no sign-in or sign-up page of its own) |
 | `/admin` | `app/admin/page.tsx` | Server Component | The admin page (USERS, GAMES, the latest admin events): asks `/api/admin/*` and sends a non-admin to `/` |
 | `/c/new` | `app/c/new/page.tsx` | Server Component | CREATE NEW CAMPAIGN's steps before the campaign exists: asks `/api/frameworks` (a creator's only, so it is the gate too) and renders `NewCampaign` |
 | `/c/<campaignId>` and every GM route under it | `app/c/[campaignId]/(table)/layout.tsx` | Server Component (layout) | Asks `/api/campaigns/:id/me` for the caller's seat, and renders `GmApp` (with the route as its children), `PlayerApp`, the table screen or a `StatusScreen`. The GM's URLs are in §1.1 |
 | `/c/<campaignId>/start` | `app/c/[campaignId]/start/page.tsx` | Server Component | CREATE NEW CAMPAIGN's steps after CREATE, for the GM only: loads the places, faction presets and scene presets, and renders `CampaignSetup` |
 | `/invite/<code>` | `app/invite/[code]/page.tsx` | Server Component | Previews an invite and renders `InviteAccept` |
-| `/sign-in`, `/sign-up` | `app/sign-in/[[...sign-in]]/page.tsx`, `app/sign-up/[[...sign-up]]/page.tsx` | Server Component | Clerk's `<SignIn />` and `<SignUp />` |
 | `/library/<characterId>` | `app/library/[characterId]/page.tsx` | Server Component | The builder on a character in the signed-in user's own library (issue #14): no campaign, no seat |
 | `/join/<token>` | `app/join/[token]/route.ts` | Route handler (`GET`) | Swaps a guest token for the guest cookie, then redirects to its table with a 303 |
 | `/manifest.webmanifest` | `app/manifest.ts` | Metadata route | "Add to home screen": `display: standalone`, `start_url: /`, colours from `TOKENS.bg` |
 | `/api/*`, `/socket.io/*` | `next.config.ts` | Rewrites (dev only) | Proxied to the api |
 
-`app/layout.tsx` loads the fonts, sets `metadata` and `viewport` (`themeColor: TOKENS.bg`), imports `globals.css`, and
-wraps the body in `<AuthProvider>` (`@wg/auth/react`: `ClerkProvider` with `signInUrl="/sign-in" signUpUrl="/sign-up"`). Without
-`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` every page answers 500 with "Missing publishableKey" (see
-[development.md](development.md#clerk)).
+`app/layout.tsx` loads the fonts, sets `metadata` and `viewport` (`themeColor: TOKENS.bg`) and imports `globals.css`.
+There is no auth provider: sign-in lives in the api (see [development.md](development.md#sign-in)), and the web
+needs no sign-in env vars.
 
-### Identity: `proxy.ts` and `app/server-api.ts`
+### Identity: `app/server-api.ts`
 
-- **`proxy.ts`** (Next 16's middleware file) runs `authMiddleware()` (`@wg/auth/next`, Clerk's `clerkMiddleware`) so Clerk can keep its session fresh. It protects
-  nothing: each page decides whether it needs a signed-in user, because guests join without an account. Its matcher
-  excludes `/api`, `/socket.io`, `_next` and static files; the api checks the Clerk token itself.
+- **No `proxy.ts`.** The web has no middleware: each page decides whether it needs a signed-in user, because guests
+  join without an account, and the api checks the session itself.
+- **`signedInUserId()`** asks `/api/auth/me` and returns the user's id, or `null` (no session, an expired one, or an api
+  that can't be reached). The lobby and `/admin` use it.
+- **SIGN IN and the account menu.** `ui/sign-in-button` is a form POST to `/api/auth/login` with a hidden `returnTo`
+  (the lobby landing returns to `/`, the invite page's SIGN IN TO JOIN to `/invite/<code>`). `ui/account-menu` is a
+  popover in the lobby, GM, player (when `Me.userId` is set) and admin headers: MANAGE ACCOUNT (`/api/auth/account`,
+  InconsisID's account page) and SIGN OUT (a POST to `/api/auth/logout`). Both go through the api.
 - **`loadRulesSignedIn()`** and **`loadCreationFor(homebrew)`** are the library's loaders, hitting the seatless
   `/api/rules` and `/api/creation`.
 - **`apiGet(path)`** calls the api directly at `API_ORIGIN` (`app/constants.ts`, env `API_ORIGIN`, default
-  `http://localhost:4000`) with `cache: "no-store"`. It sends the Clerk session as `Authorization: Bearer
-  <sessionToken()>` (`@wg/auth/next`), and forwards the guest cookie (`TOKEN_COOKIE` = `wg_token`), which is httpOnly, so only the
+  `http://localhost:4000`) with `cache: "no-store"`. It sends the session cookie `__Host-wg_session` (`SESSION_COOKIE`, `@wg/auth/api`) as
+  `Authorization: Bearer <token>`, and forwards the guest cookie (`TOKEN_COOKIE` = `wg_token`), which is httpOnly, so only the
   server can read it.
-- **The browser** reaches the api through the rewrites, so the Clerk `__session` cookie and the guest cookie ride along
+- **The browser** reaches the api through the rewrites, so the session cookie and the guest cookie ride along
   on its own requests (NEW CAMPAIGN, accepting an invite, the socket handshake).
 
 ### `/`: `app/page.tsx`
@@ -55,15 +58,15 @@ The checks run in this order, and the first one that matches decides what render
 |---|---|
 | `?join=invalid` or `?join=nosignal` (checked **before** anything else) | `JOIN_ERRORS[join]` |
 | Signed out, and `/api/guest` finds a guest cookie's table | a redirect to `/c/<campaignId>` |
-| Signed out | The sign-in landing: AUSPEX, SIGN IN (to `/sign-in`), and a hint that guests scan the GM's QR code |
+| Signed out | The sign-in landing: AUSPEX, a note for `?signin=pending` (the account waits for the admin) or `?signin=failed`, SIGN IN (`ui/sign-in-button`: a form POST to `/api/auth/login`, returning to `/`), and a hint that guests scan the GM's QR code |
 | Signed in, `/api/lobby` fails, errors or doesn't parse as `Lobby` | `JOIN_ERRORS.nosignal` |
 | Signed in | `<LobbyView lobby={…} />` |
 
-**`LobbyView`** (`components/lobby/lobby-view/lobby-view.tsx`) has Clerk's `<UserButton />` in the header, then, in this
+**`LobbyView`** (`components/lobby/lobby-view/lobby-view.tsx`) has the `ui/account-menu` in the header, then, in this
 order (creating a game sits above the lists that grow):
 
 - **YOUR GAMES** (`lobby.mine`): a card per seat with a GM or PLAYER chip and OPEN (a `next/link` to `/c/<id>`).
-- **CREATE NEW CAMPAIGN**, only when `lobby.canCreate` (the Clerk creator role): a link to `/c/new`.
+- **CREATE NEW CAMPAIGN**, only when `lobby.canCreate` (the `creator` role): a link to `/c/new`.
 - **IMPORT GAME**, creators only: a campaign export as a new campaign, with FRESH START. A file over 100 MB
   (`IMPORT_MAX_BYTES`) is refused before it uploads, with a pointer to EXPORT WITHOUT PICTURES. When the api left
   pictures out (`droppedPictures`), the lobby says how many with an OPEN GAME button instead of opening it at once.
@@ -346,7 +349,7 @@ const { state, codex, online, send } = useTable(campaignId);
 | `send` | `Send = (a: ActionInput) => Promise<ActionResult>` | The only way to change anything |
 
 - **One socket per tab, for one table:** `io({ withCredentials: true, auth: { campaignId } })`, same origin. The
-  browser sends Clerk's `__session` cookie, or a guest's httpOnly `wg_token` cookie, on the handshake, and the server
+  browser sends the session cookie, or a guest's httpOnly `wg_token` cookie, on the handshake, and the server
   resolves the seat at that campaign. The server pushes a full snapshot on connect and after every change, and the hook replaces its state
   wholesale (`s.on("state", setState)`, `s.on("codex", setCodex)`). A reconnect needs no special logic. The players
   room gets the filtered views; see [architecture.md](architecture.md).
@@ -944,7 +947,7 @@ Skill or Attribute and a DN (`NumberInput`), and what happens. A book entry stor
   dialog, and `session-history`, under SESSION JOURNAL · n at the foot of PARTY, is the session journal (issue #195): every session, newest first, each with EDIT for its TITLE (issue #175, shown as
   `SESSION 3 · THE FORD` here, in the running session's line and on INTEL), its RECAP (once ended) and the GM's NOTES (`session.edit`, checked with `SessionJournal`; notes closed on a plate), and DELETE LAST
   SESSION (`session.delete`, confirmed; the server's notice, that the XP it awarded stays, is shown).
-- **ADMIN chip** in the GM header, after the seals, when `me.admin` (`GmApp`'s `admin` prop, from `/api/campaigns/:id/me`): a Clerk admin
+- **ADMIN chip** in the GM header, after the seals, when `me.admin` (`GmApp`'s `admin` prop, from `/api/campaigns/:id/me`): an admin
   acting as GM at a table where they hold no seat.
 - `ui/confirm-action` is the app's confirm for these: the button turns into the question with CONFIRM and CANCEL.
 
@@ -952,13 +955,16 @@ Skill or Attribute and a DN (`NumberInput`), and what happens. A book entry stor
 
 `app/admin/page.tsx` reads `/api/admin/users`, `/campaigns` and `/events` on the server (`apiGet`) and sends a signed-out
 caller, or a 401 or 403 (not an admin), to `/`. `AdminView` has two tabs, USERS and GAMES, and the ADMIN LOG under them.
-- **USERS** (`users-tab`): name, role chip (ADMIN, CREATOR, NO ROLE; Clerk stays the source), last seen, the seats held;
-  OPEN CLERK DASHBOARD for role changes; REMOVE FROM ALL GAMES (confirmed; not offered for yourself).
+- **USERS** (`users-tab`): first WAITING TO BE LET IN, the identities in `pending_identity` (signed in at InconsisID,
+  no user yet), each with a LET IN… menu: AS an old user not linked yet, or AS A NEW USER (`GET /api/admin/pending`,
+  `POST /api/admin/pending/link`). Then each user: name, role chip (ADMIN, CREATOR, NO ROLE; the app doesn't edit
+  roles), NOT LINKED until their InconsisID identity is linked, last seen, the seats held; REMOVE FROM ALL GAMES
+  (confirmed; not offered for yourself).
 - **GAMES** (`games-tab/components/game-card`): OPEN AS ADMIN (`/c/<id>`), EXPORT, ARCHIVE (confirmed) or UNARCHIVE, END
   SESSION (`session.abandon`, confirmed), the GMs with REMOVE (`member.remove`, confirmed), ADD GM (a user picker,
   `member.seat`) and DELETE GAME (`DeleteGame`).
 - **Calls** (`lib/admin`, `useAdminCall`): the browser POSTs `/api/admin/campaigns/:id/action` through the `/api` rewrite
-  with the Clerk cookie. A refusal comes back as HTTP 200 `{ ok: false, error }`, so `toResult` turns every shape into
+  with the session cookie. A refusal comes back as HTTP 200 `{ ok: false, error }`, so `toResult` turns every shape into
   an `ActionResult`; the line (with the server's notices) shows above the tabs, and a success runs `router.refresh()`.
 - Times are shown in UTC (`stamp`): the page renders on the server and in the browser, and two zones would differ.
 
@@ -1330,7 +1336,6 @@ The toggle shows a Lucide moon (to vigil) or sun (to vellum), swapped by CSS (`.
 | `--ally`, `--ally-tint` | Slate blue and its wash for allies (issue #350): the tracker's ALLIES sub-block, `.chip.ally`, `.fight-seg.ally`. A step apart from `--side-agents`, never crimson or orange |
 | `--ally-fill` | The slate under bone text (the phone's YOUR FOLLOWER header); stays dark in vigil, as `--red-fill` does |
 | `--serif`, `--display`, `--mono` | Font stacks |
-| `--clerk-*` | Clerk's sign-in screens and `UserButton`, mapped from the tokens above (`--clerk-color-primary: var(--red-fill)`, `--clerk-color-background: var(--vellum)`, `--clerk-font-family: var(--serif)`, `--clerk-border-radius: 2px`…) |
 
 **Class vocabulary:**
 - Text: `.sr-only` (read by screen readers, not drawn), `.display`, `.page-title` (the 30px page and round title), `.dim`, `.accent` (crimson emphasis: the acting combatant, notices, success), `.red` (errors),
@@ -1409,7 +1414,7 @@ This section summarises the binding rules. The full text is in
 
   There's no client-side read. The browser `fetch` calls are REST writes: NEW CAMPAIGN's CREATE, the lobby's IMPORT
   GAME and library rows, and accepting an invite.
-- **Server-side identity.** The guest cookie is httpOnly, and the Clerk token comes from `auth().getToken()`, so the
+- **Server-side identity.** The guest cookie is httpOnly, and the session cookie is httpOnly too, so the
   lobby, seat (`/api/campaigns/:id/me`), bestiary and invite-preview reads and the `/join` exchange run on the server
   (the pages, `route.ts`, through `apiGet`). Client components get the results as props (`lobby`, `preview`,
   `bestiary`, `campaignId`, `characterId`).

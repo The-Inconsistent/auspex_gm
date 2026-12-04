@@ -40,9 +40,11 @@ in `docs/rules-flow.md` §11. Add new ones there, not silently in code.
 - **Copyright:** the book PDFs and the stat-block and rules text in `packages/data` are copyrighted. Keep the
   repo private and never serve book content to anyone without an account (`/api/campaigns/:id/threats`, `/wargear`,
   `/scene-presets`, `/frameworks`, `/faction-presets`, `/npc-presets`, `/flavour` and `/places` are GM-only, and the seatless `/api/frameworks` for NEW CAMPAIGN needs the creator role; `/rules` and `/creation` need any seat, and a rules entry flagged `gm` goes to the GM's seat only; their seatless twins `/api/rules` and `/api/creation`, for the
-  character library, need a signed-in Clerk user, and so does the Ability and Talent text an invite's preview keeps for
-  a signed-in visitor (a guest gets names and cites). That gate holds only because Clerk's **Access mode** is
-  **Invite-only** (`docs/development.md` §Clerk): never switch it to Open without a membership check on those two).
+  character library, need a signed-in user, and so does the Ability and Talent text an invite's preview keeps for
+  a signed-in visitor (a guest gets names and cites). That gate holds only because sign-in is **invite-only**:
+  InconsisID has open sign-up, so an account becomes an Auspex user only by signing in from a live invite or being let
+  in on /admin (`linkIdentity`, `apps/api/src/auth/sign-in.service.ts`; issue #361). Never let an unlinked account in
+  without a membership check on those two).
   Book pages reach seated players only live: the GM's tablet renders the one tapped page from the GM's own PDF, and
   the api relays it without storing anything (`book:*` socket events, `docs/architecture.md`). Printed cards follow the
   screen's gates: only `GmApp` mounts the print dialog, and the GM's own browser builds the PDF from what it already
@@ -66,7 +68,7 @@ find the Bun workspaces. `typecheck`, `test` and `validate` stay plain root scri
 | `apps/web` | Next.js 16 (App Router), React 19, socket.io-client, `qrcode`, `lucide-react`, `@react-pdf/renderer` (printed cards, loaded on first use) |
 | `apps/api` | NestJS 12 on Bun, run from source with no build step (Bun handles decorators). Socket.IO gateway, Drizzle ORM, Postgres 17 |
 | `packages/shared` | zod 4 schemas and pure rules functions, imported as TypeScript source by web and api |
-| `packages/auth` | the only Clerk dependency (`@clerk/backend`, `@clerk/nextjs`), as TypeScript source: `@wg/auth/api` (Bun api), `@wg/auth/next` (Next server, proxy), `@wg/auth/react` (provider, Clerk components) |
+| `packages/auth` | `@wg/auth/api`: the session and sign-in cookie names, `AuthUser`, the smoke test's tokens; no dependencies. The api signs in through InconsisID with the private SDK `@the-inconsistent/inconsisid` (GitHub Packages, root `.npmrc`, `NODE_AUTH_TOKEN` with `read:packages`) |
 | `packages/data` | threat stat blocks (`threats/*.json`), the Wargear catalogue (`wargear/*.json`, Core pp.211–247, VoA pp.59–75), the rules reference (`rules/*.json`: Conditions, weapon and armour traits, combat actions, stat block terms), the creation catalogue (`creation/<type>/<source>.json`: species, archetypes, talents, packages, powers…, docs/data.md §9), GM-only scene presets (`scene-presets/*.json`: the sample DNs per Skill, Core pp.122–126, the books' event tables; `scene-presets/pools/*.json`: their Ruin and Glory lists), content packs (`packs/<name>/pack.json` + `characters/*.json`), `validate.ts`, server-side loaders (`index.ts`) |
 
 TypeScript is pinned to **5.9**. TS 7 breaks the Next and Nest toolchains, so don't upgrade it.
@@ -105,12 +107,17 @@ phones/tablets ──HTTPS──▶ Pangolin (prod TLS) ──▶ Next ──rew
   - The GM room gets everything. The players room gets `toPlayerView` / `toPlayerCodex`, which drop hidden
     threats, bars-only threat stats, GM notes, secrets and hidden entries. They filter per viewer (`characterId`):
     the gateway emits to each player socket, so private handouts (`audience`) and objectives reach only their Agent.
-- **Access: Clerk accounts, plus guest QR tokens.**
-  - Signed-in Clerk users hold a seat through `membership` (gm or player, plus a character). The GM is always a
-    member; there are no GM links. Clerk `publicMetadata.role = "creator"` (set by hand in the Dashboard) lets a user
-    start games in the lobby; `"admin"` is a creator who also reaches `/admin` and acts as GM at every game without a seat
-    (`Ctx.admin`, logged in `admin_event`). The api verifies session tokens locally (`CLERK_JWT_KEY`, `authorizedParties` from
-    `WEB_ORIGIN`) and reads the name and role from custom session-token claims (see `packages/auth/src/api.ts`).
+- **Access: InconsisID accounts, plus guest QR tokens.**
+  - Sign-in is the organisation's own OpenID provider, InconsisID (`https://auth.inconsistable.app`, issue #361). The
+    api is its OIDC client (`apps/api/src/auth/sign-in.*.ts`, routes under `/api/auth`): it runs the code flow, links the
+    account by `identity_link(iss, sub) → app_user.id`, and issues its own opaque session in the httpOnly
+    `__Host-wg_session` cookie (`api_session`, only the hash stored). The provider's back-channel logout ends sessions
+    and kicks their sockets. Invite-only: an unlinked account without an invite waits in `pending_identity` for /admin.
+  - Signed-in users hold a seat through `membership` (gm or player, plus a character). The GM is always a member;
+    there are no GM links. `app_user.role = "creator"` lets a user start games in the lobby; `"admin"` is a creator who
+    also reaches `/admin` and acts as GM at every game without a seat (`Ctx.admin`, logged in `admin_event`). The roles
+    were copied from Clerk and nothing in the app sets them: they come from InconsisID once it grants them per app
+    (InconsisID#58). Old users keep their Clerk `user_…` ids as `app_user.id`.
   - Guests hold a per-character player token (`access_token`) in the httpOnly `wg_token` cookie, from a GUEST QR
     (`/join/<token>`) or a guest-friendly invite.
   - The GM invites from PARTY: a room QR (`mode: "room"`, 168 h) or a single-use per-character link (`mode:
@@ -118,8 +125,8 @@ phones/tablets ──HTTPS──▶ Pangolin (prod TLS) ──▶ Next ──rew
     broadcast). Players never receive invites (`toPlayerView` clears `access.invites`).
   - `ADMIN_KEY` is for scripts only: `POST /api/campaigns` with `ownerUserId`, and a socket with
     `auth: { adminKey, campaignId }`.
-  - Browsers open the socket with `io({ auth: { campaignId } })` and prove who they are with the Clerk `__session`
-    or guest cookie. `Ctx` carries `userId` (null for guests and the admin).
+  - Browsers open the socket with `io({ auth: { campaignId } })` and prove who they are with the session or guest
+    cookie. `Ctx` carries `userId` (null for guests and the admin).
   - The DB stores only SHA-256 hashes of guest tokens and invite codes. `member.remove` kicks that user;
     `token.revoke` kicks only guest sockets.
 - **Rules live in `packages/shared`,** as pure, tested functions, so the web and the api agree:
@@ -154,9 +161,13 @@ apps/api/src/
   main.ts, app.module.ts
   core/        db.ts (drizzle client, migrations), errors.ts (ActionError, fail), sql.ts (clamped deltas, column helpers)
   auth/        auth.schema.ts (access_token, app_user, membership, invite),
-               auth.service.ts (guest tokens, cookie, Ctx, resolveCtx), invite.service.ts (preview, accept),
-               access.actions.ts (invite.create/revoke, member.remove)
-  admin/       admin.controller.ts (REST /api/admin: users, games, one housekeeping action, events), admin.service.ts, admin.schema.ts (admin_event)
+               auth.service.ts (guest tokens, cookie, Ctx, signedInUser, resolveCtx), invite.service.ts (preview, accept),
+               access.actions.ts (invite.create/revoke, member.remove),
+               session.schema.ts (oidc_tx, identity_link, pending_identity, api_session, logout_jti; issue #361),
+               sign-in.rules.ts (boot config, return_to), sign-in.service.ts (the InconsisID flows, invite-only
+               linkIdentity, sessions), sign-in.controller.ts (/api/auth: me, account, login, callback, logout,
+               backchannel-logout)
+  admin/       admin.controller.ts (REST /api/admin: users, waiting sign-ins and LET IN, games, one housekeeping action, events), admin.service.ts, admin.schema.ts (admin_event)
   campaign/    campaign.controller.ts (REST: campaigns, lobby, me, threats, join, guest, invites), campaign.service.ts,
                campaign.actions.ts (campaign, pools, sessions), campaign.schema.ts
   character/   character.actions.ts (characters, guest tokens), character.schema.ts,
@@ -178,7 +189,7 @@ apps/api/src/
   table/       table.gateway.ts (socket), table.dispatch.ts (authorize, touches, kicks, applyAction), table.state.ts
 apps/api/drizzle/   generated migrations (applied automatically at startup)
 apps/api/test/      smoke.test.ts: end-to-end GM, player, guest and invite sessions against a running api
-apps/api/scripts/   seed.ts (load a content pack, --owner <clerk user id> as GM)
+apps/api/scripts/   seed.ts (load a content pack, --owner <app_user id> as GM)
 apps/web/proxy.ts   authMiddleware(), protects nothing, skips /api and /socket.io
 apps/web/app/       page.tsx (lobby, guest redirect, sign-in landing), c/new/page.tsx (CREATE NEW CAMPAIGN before the campaign exists),
                     c/[campaignId]/(table)/layout.tsx (seat → GM or player app, once; GmApp is the shell and every GM
@@ -187,8 +198,8 @@ apps/web/app/       page.tsx (lobby, guest redirect, sign-in landing), c/new/pag
                     c/[campaignId]/start/page.tsx (CREATE NEW CAMPAIGN after CREATE: setting, factions, players),
                     c/[campaignId]/build/[characterId]/page.tsx (character builder; `new` for a new one),
                     library/[characterId]/page.tsx (the builder without a campaign),
-                    invite/[code]/page.tsx, sign-in, sign-up, join/[token]/route.ts (guest token → cookie),
-                    server-api.ts (apiGet: Clerk Bearer + guest cookie), layout.tsx (AuthProvider)
+                    invite/[code]/page.tsx, join/[token]/route.ts (guest token → cookie),
+                    server-api.ts (apiGet: session Bearer + guest cookie, signedInUserId), layout.tsx
 apps/web/components/lobby/   lobby-view (your games, CREATE NEW CAMPAIGN, import, your characters, running now)
 apps/web/components/new-campaign/  the CREATE NEW CAMPAIGN steps before CREATE: tier, premise, name (table is ui/table-talk)
 apps/web/components/campaign-setup/  its steps after CREATE: setting, factions, players (CODEX's pickers, PARTY's RoomInvite)
@@ -206,7 +217,8 @@ apps/web/components/player/  player-app (the shell: header, vitals-strip, icon t
                              whisper-sheet (a GM whisper as a bottom sheet with a buzz, and the one-line reply; §11.164)
 apps/web/components/builder/ builder (draft, live resolveBuild, one screen per creation step, XP ledger; one Bench for a
                              campaign or the library, import-library for bringing a library character in)
-apps/web/components/ui/      archetype-pick (FROM AN ARCHETYPE: finds a Chapter 4 Archetype, fetches the creation catalogue on open, builds its stat block; NEW THREAT and the NPC editor), rules-ref (the RULES tab, GM and player), rules-provider + rule-link (tap a trait or Condition
+apps/web/components/ui/      sign-in-button (SIGN IN: a form POST to /api/auth/login with a return route), account-menu (MANAGE ACCOUNT,
+                             SIGN OUT), archetype-pick (FROM AN ARCHETYPE: finds a Chapter 4 Archetype, fetches the creation catalogue on open, builds its stat block; NEW THREAT and the NPC editor), rules-ref (the RULES tab, GM and player), rules-provider + rule-link (tap a trait or Condition
                              to read its rule), mentions + mention-field (codex @mentions: tap-to-peek links, the @ list in
                              a text field; issue #200), codex-search (one box over every codex entry, a hit opens its peek; #198), find-field (find an entry to add or name a new one), term (tap a sheet word for its plain meaning and page; Critical Hit and Perils of the Warp too), combat-options (OPTIONS: the combat actions in groups, on the phone's Turn and in the tracker's attack guide) + sheet-guide (HOW TO READ THIS SHEET), weapon-line, book-sheet (the book's character sheet, Core pp.40–41: the player's DOSSIER, GM PARTY's SHEET, JOIN's READ; one component, so a change reaches all three), request-spend (SPEND and the pending list), supply-row, upgrade-row, bar, stat-block, status-chips,
                              status-screen, refusal, table-talk (kind of game and limits), wizard-steps (NEW CAMPAIGN's step strip),
@@ -233,8 +245,7 @@ packages/shared/src/         source.ts (SOURCES: book ids, precedence, cites), t
                              profiles, Scaling Threats), state.ts, codex.ts, actions.ts, access.ts (lobby, invite REST shapes), library.ts (personal library REST shapes, LIBRARY_CAP), pack.ts, requisition.ts, wargear.ts, rules.ts, creation.ts,
                              mention.ts (codex mention tokens, auto-link, the import remap), corruption.ts (levels, the Test DN,
                              gain, Mutation Test DNs), mutation.ts (Mutation tables, severity, the d66 lookup), test-call.ts (a called Test: its pool, DN, labels)
-packages/auth/               type.d.ts (Clerk public metadata + session claims), src/api.ts (verifySession, test tokens),
-                             src/next.ts (authMiddleware, sessionToken), src/react.tsx (AuthProvider, Clerk components)
+packages/auth/               src/api.ts (cookie names, AuthUser, test tokens, bearerOf)
 packages/data/               threats/*.json, wargear/*.json, rules/*.json, creation/<type>/<source>.json, mutations/*.json, packs/<name>/, validate.ts, index.ts (loaders),
                              creation.test.ts (the pregen fixtures resolve in the creation catalogue)
 aspire-apphost/     apphost.mts: optional Aspire TypeScript AppHost (Postgres → api → web, with a dashboard)
@@ -253,22 +264,24 @@ bun run dev:web             # Next on :3000; proxies /api and /socket.io to :400
 aspire run                  # optional: same stack with a dashboard (logs, OTel traces), health-gated startup.
                             # TypeScript AppHost, no .NET SDK. Podman needs DOTNET_ASPIRE_CONTAINER_RUNTIME=podman.
                             # Turborepo still owns `build`; deploy unchanged. See docs/development.md §Aspire
-cd apps/api && bun run seed <pack> --owner user_2abc…       # packages/data/packs/<pack>, that Clerk user as GM; prints /c/<id> (no pack ships in the repo now)
+cd apps/api && bun run seed <pack> --owner user_2abc…       # packages/data/packs/<pack>, that user as GM; prints /c/<id> (no pack ships in the repo now)
 
 bun run typecheck           # shared + api + web (with test, the Husky pre-commit hook: .husky/pre-commit)
 bun run lint                # ESLint (eslint.config.mjs): typescript-eslint everywhere, Next + React rules in apps/web
 bun run format              # Prettier, width 120 (format:check only checks). Skips *.md and packages/data JSON
 bun run test                # unit tests: rules functions, command parser
 bun run validate            # every threat JSON against the schema, with bestiary progress
-bun run test:smoke          # end-to-end; needs dev:db, and dev:api with CLERK_TEST_SECRET set
+bun run test:smoke          # end-to-end; needs dev:db, and dev:api with AUTH_TEST_SECRET set
 cd apps/api && bun run db:generate                           # after editing any src/**/*.schema.ts
 ```
 
 - `apps/api/.env` holds `DATABASE_URL`, `ADMIN_KEY`, `WEB_ORIGIN` (comma separated: localhost and the LAN origin),
-  `COOKIE_SECURE`, `PORT`, `CLERK_SECRET_KEY`, `CLERK_JWT_KEY` and, in dev only, `CLERK_TEST_SECRET` (the smoke test's
-  fake Clerk tokens; the api refuses to start with it in production). Bun loads it automatically. See `.env.example`.
-- `apps/web/.env.local` holds `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`. Without them every page is a
-  500 "Missing publishableKey". Clerk setup (session-token claims, the creator role) is in `docs/development.md`.
+  `COOKIE_SECURE`, `PORT`, the sign-in settings `IDP_SIGN_IN`, `IDP_ISSUER`, `IDP_CLIENT_ID`, `IDP_REDIRECT_URI`,
+  `IDP_CLIENT_JWK_FILE` (and `IDP_DEV_HTTP` for plain http on localhost) and, in dev only, `AUTH_TEST_SECRET` (the smoke
+  test's fake users; the api refuses to start with it in production). Bun loads it automatically. See `.env.example`.
+  Without `IDP_SIGN_IN` only guests and test tokens work; signing in locally needs an InconsisID dev server
+  (`docs/development.md` §Sign-in). `bun install` needs `NODE_AUTH_TOKEN` for the private SDK.
+- `apps/web/.env.local` needs nothing for sign-in.
 - The app is pre-release, so schema changes may regenerate the migrations: delete `apps/api/drizzle/`, run
   `db:generate`, then `docker compose down -v`. **Once there is real campaign data, add migrations instead.**
   `0001` (accounts) is additive; old GM tokens still sit in `access_token` but open nothing.
@@ -301,8 +314,6 @@ These are binding; follow them when writing code and use them when reviewing:
 
 ## Conventions and gotchas
 
-- **Clerk only through `@wg/auth`.** Apps never list `@clerk/*` as a dependency. Bun's isolated linker then makes a
-  direct import fail typecheck and runtime. A new Clerk API gets a wrapper in `packages/auth`, in the subpath for its runtime.
 - **Adding an action** touches these places:
   1. its zod schema in `packages/shared/src/actions.ts`
   2. its handler in the owning feature's `*.actions.ts`
@@ -326,8 +337,8 @@ These are binding; follow them when writing code and use them when reviewing:
   armour's Powered bonus).
 - **Deploy** (`docs/deploy.md`): CI builds private GHCR images, then "Pull & redeploy" in Dockhand; the VPS never
   builds, so `docker-compose.prod.yml` never gets `build:`. There's no Caddy: Next's rewrites proxy `/api` and `/socket.io` in prod too.
-- **Clerk needs internet at the table**, for sign-in and the session refresh about every 60 s. Guests on a QR token
-  depend only on the api.
+- **Signing in needs internet** (InconsisID); a signed-in session then depends only on the api, as a guest's QR token
+  does.
 - **Next rewrites:** `skipTrailingSlashRedirect` plus an explicit `/socket.io/` rewrite are required, otherwise
   socket.io's handshake gets a 308 or 404.
 - **Rate limits** (`apps/api/src/core/rate-limit.ts`, in-process): 60/min per IP on `/api/join`, `/api/guest` and

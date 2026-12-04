@@ -994,7 +994,7 @@ notes a hulk can get (five origins) fit 5,000. Kept as printed: the Objective ta
    `asMob`.
 4. Optionally add `characters/NN-<slug>.json`, one per character. The filename prefix sets the order.
 5. Run `bun run validate` until it is clean and shows the `pack <name>: …` line.
-6. Start `bun run dev:db` and `bun run dev:api`, then `cd apps/api && bun run seed <name> --owner <clerk user id>`. Open the printed `/c/<id>` URL, signed in as that user.
+6. Start `bun run dev:db` and `bun run dev:api`, then `cd apps/api && bun run seed <name> --owner <user id>`. Open the printed `/c/<id>` URL, signed in as that user.
 7. After seeding, the GM edits the campaign in the app. Re-seeding creates another campaign; it doesn't update the
    existing one.
 

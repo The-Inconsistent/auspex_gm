@@ -11,7 +11,7 @@ How the pieces fit together. For the internals of each part, see [backend.md](ba
 | GM on a tablet, players on phones | Mobile-first web app, no install. Screens stay awake (Wake Lock) |
 | Several people tap at the same time | The server decides. Counters change by **delta**, never by overwriting a value |
 | Players must not see what the GM hides | The server redacts every snapshot sent to players. The client never receives hidden data |
-| Book content is copyrighted | No public pages. A table needs a seat (a Clerk account or a guest token); the builder's catalogue outside a table needs a Clerk account, and Clerk is Invite-only. The repo is private. Printed cards follow the screen's gates: the GM's browser builds the PDF from what `GmApp` already holds, and nothing is uploaded or stored |
+| Book content is copyrighted | No public pages. A table needs a seat (a signed-in account or a guest token); the builder's catalogue outside a table needs a signed-in account, and an account only becomes a user through an invite or the admin's say-so. The repo is private. Printed cards follow the screen's gates: the GM's browser builds the PDF from what `GmApp` already holds, and nothing is uploaded or stored |
 | Rules must match the books | Rules live in one tested package, and each one cites its page |
 
 ## Shape
@@ -22,9 +22,9 @@ How the pieces fit together. For the internals of each part, see [backend.md](ba
         ▼
  Pangolin (prod TLS) ─▶ Next rewrites (dev and prod)
         │
-        ├──▶ apps/web   Next.js 16 + Clerk. Server Components resolve who you are; client apps render the table
+        ├──▶ apps/web   Next.js 16. Server Components resolve who you are; client apps render the table
         │
-        └──▶ apps/api   NestJS on Bun (verifies Clerk session tokens itself)
+        └──▶ apps/api   NestJS on Bun (signs people in through InconsisID and keeps their sessions)
                 ├─ REST       lobby, create campaign (creator or admin key), invites, guest join (token → cookie),
                 │             your seat (me), threats (GM only), your character library (signed in, no campaign)
                 └─ Socket.IO  the live table: every change is an `action`, every result is a snapshot
@@ -37,9 +37,9 @@ Both apps depend on these workspace packages:
 
 - **`packages/shared`**: zod schemas for everything that crosses the wire, plus the pure rules functions. It's
   imported as TypeScript source, so web and api run the same rules code.
-- **`packages/auth`**: the only package that depends on Clerk. It has one subpath per runtime: `api` (verify session
-  tokens), `next` (proxy, the caller's token), `react` (provider and Clerk components). Apps don't list `@clerk/*`, so
-  Bun's isolated linker rejects a direct import.
+- **`packages/auth`**: the small shared bit of sign-in, with no dependencies: the cookie names, the `AuthUser` shape
+  and the dev test tokens (`@wg/auth/api`). The sign-in itself is the api's, through the organisation's InconsisID SDK
+  (`apps/api/src/auth/`).
 - **`packages/data`**: threat stat blocks and content packs. Only the api loads it; the web gets threats from
   `/api/campaigns/:id/threats`.
 
@@ -113,15 +113,17 @@ Three kinds of caller reach a table:
 
 | Who | Proof | Seat |
 | --- | --- | --- |
-| Signed-in user | Clerk session token: the `__session` cookie, or a Bearer header from server-side Next | a `membership` row: `gm` or `player`, plus a character |
+| Signed-in user | the `__Host-wg_session` cookie (an opaque session token), or the same token as a Bearer header from server-side Next | a `membership` row: `gm` or `player`, plus a character |
 | Guest | a per-character player token (`access_token`) in the httpOnly `wg_token` cookie | player only |
 | Table screen | a `screen` token (`access_token`, no character) in the same cookie, from PARTY's SCREEN QR | `screen`: read-only |
 | Script or test | `ADMIN_KEY` | `POST /api/campaigns` with `ownerUserId`, and a GM socket with `auth: { adminKey, campaignId }` |
 
-There are no GM links: the GM is always a signed-in member. A Clerk user with `publicMetadata.role = "creator"` (set by
-hand in the Clerk Dashboard) can start a game in the lobby and is seated as its GM. `role = "admin"` is a creator who also
-reaches `/admin` and, at any game without a seat of their own, acts as its GM (`Ctx.admin`; PARTY doesn't list them, and
-what they do is logged in `admin_event`). Roles are only ever changed in Clerk, never in the app.
+There are no GM links: the GM is always a signed-in member. A user whose `app_user.role` is `creator` can start a game
+in the lobby and is seated as its GM. `role = "admin"` is a creator who also reaches `/admin` and, at any game without a
+seat of their own, acts as its GM (`Ctx.admin`; PARTY doesn't list them, and what they do is logged in `admin_event`).
+The role is kept in `app_user`, not read from the provider: InconsisID gives every new account `creator`, so Auspex
+doesn't trust its roles yet. Nothing in the app sets a role now (a new user has none), and the value copied over from
+the old Clerk accounts stays.
 
 ```text
 creator ──POST /api/campaigns──▶ campaign + membership (gm) ──▶ /c/<id>
@@ -132,9 +134,19 @@ GM: token.issue ──▶ guest token ──▶ QR code  /join/<token> ──POS
 socket handshake { campaignId } + cookies ──▶ middleware resolves ctx before the connection is accepted
 ```
 
-- The api verifies Clerk tokens locally with `verifyToken` and `CLERK_JWT_KEY` (no network call), and checks the
-  `azp` claim against `WEB_ORIGIN`. The user's name and creator role come from custom session-token claims (see
-  [development.md](development.md#clerk)).
+- **Sign-in is OpenID Connect against InconsisID** (`auth.inconsistable.app`), with the api as the client
+  (`private_key_jwt`, ES256; setup in [development.md](development.md#sign-in)). SIGN IN is a form POST to
+  `/api/auth/login`, which stores a single-use `oidc_tx` row and sends the browser to the provider. `/api/auth/callback`
+  finishes the exchange, links the identity, and sets `__Host-wg_session`: an opaque token whose SHA-256 is the only
+  thing stored (`api_session`, 30 days idle, 90 at most). `signedInUser(headers)` looks the session up on each request.
+  A socket handshake carries the same cookie.
+- **Invite-only.** An identity (`identity_link`: issuer and subject → `app_user.id`) becomes a user only if its sign-in
+  started from a live invite (`/invite/<code>`). Any other new identity waits in `pending_identity` with no session,
+  and the admin lets it in on `/admin`, as an old user or a new one. Old users keep their Clerk-era `user_…` ids and
+  their seats; new users get a uuid.
+- **Sign-out reaches everywhere.** `POST /api/auth/logout` ends the session and its sockets. The provider's back-channel
+  logout (`POST /api/auth/backchannel-logout`, a signed logout token, each one usable once) ends sessions by `sid` or
+  `sub` and kicks their sockets too.
 - The DB stores only SHA-256 hashes of guest tokens and invite codes, so a lost one is replaced, not recovered.
 - `member.remove` deletes a seat and **disconnects** that user. `campaign.delete` disconnects everyone at the game. `token.revoke` revokes a character's guest tokens and
   disconnects only guest sockets; a member playing that character keeps their seat.
@@ -142,8 +154,9 @@ socket handshake { campaignId } + cookies ──▶ middleware resolves ctx befo
   so no one's objectives or private handouts. `authorize()` refuses all its actions, and `/rules`, `/creation` and
   `book:request` refuse it. `screen.revoke` revokes every screen token and disconnects the screens.
 - Players never receive invite codes or the invite list (`toPlayerView` clears `access.invites`).
-- Clerk needs internet at the table, for sign-in and for the session refresh about every 60 s. A guest on a QR token
-  depends only on the api.
+- Signing in needs internet at the table, to reach InconsisID. Once a session is set, the api needs no call to the
+  provider, so a signed-in player keeps playing if the connection drops. A guest on a QR token depends only on the api.
+  With `IDP_SIGN_IN` off, the api runs with guests only.
 - Every query is scoped to the caller's `ctx.campaignId`, and a row id sent by the client is looked up inside that
   campaign before it's used. That includes the cross-references `codex.save` stores: a beat's adventure, location,
   NPC and handout ids, an NPC's faction, and a location's parent. See [backend.md](backend.md).
