@@ -24,7 +24,7 @@ import {
   type ThreatSource,
 } from "@wg/shared";
 import { eq } from "drizzle-orm";
-import { resolveCtx, resolveGuest, type Ctx } from "../auth/auth.service.ts";
+import { hash, resolveCtx, resolveGuest, sessionTokenOf, type Ctx } from "../auth/auth.service.ts";
 import { campaign } from "../campaign/campaign.schema.ts";
 import { isAdmin } from "../campaign/campaign.service.ts";
 import { db } from "../core/db.ts";
@@ -36,12 +36,12 @@ import { loadCodex, loadState } from "./table.state.ts";
 
 const rooms = (campaignId: string) => ({ gm: `c:${campaignId}:gm`, players: `c:${campaignId}:players` });
 
-// What a client puts in `io({ auth })`. Browsers send only campaignId; the Clerk `__session` or guest cookie proves who
-// they are. Scripts and tests pass a token instead: a guest `token`, a Clerk `clerkToken`, or the server's `adminKey`.
+// What a client puts in `io({ auth })`. Browsers send only campaignId; the session or guest cookie proves who they are.
+// Scripts and tests pass a token instead: a guest `token`, a `sessionToken`, or the server's `adminKey`.
 const Handshake = z.object({
   campaignId: z.uuid().optional(),
   token: z.string().max(200).optional(),
-  clerkToken: z.string().max(5000).optional(),
+  sessionToken: z.string().max(500).optional(),
   adminKey: z.string().max(500).optional(),
 });
 
@@ -57,12 +57,14 @@ const KICK_GRACE_MS = 200;
 const JOURNAL_PUSH = 50;
 
 // A GM socket that serves book pages from its own PDFs (book:serving). Presence only, so it dies with the socket.
-type Seat = Ctx & { books?: ThreatSource[] };
+// `session` is the hash of the sign-in session it came in on, so ending that session (sign-out, back-channel logout)
+// disconnects it.
+type Seat = Ctx & { books?: ThreatSource[]; session?: string };
 
 async function handshakeCtx({ auth, headers }: { auth: unknown; headers: { cookie?: string } }): Promise<Ctx | null> {
   const h = Handshake.safeParse(auth ?? {});
   if (!h.success) return null;
-  const { campaignId, token, clerkToken, adminKey } = h.data;
+  const { campaignId, token, sessionToken, adminKey } = h.data;
   if (adminKey && campaignId) {
     if (!isAdmin(adminKey)) return null;
     const [c] = await db.select({ id: campaign.id }).from(campaign).where(eq(campaign.id, campaignId));
@@ -75,7 +77,7 @@ async function handshakeCtx({ auth, headers }: { auth: unknown; headers: { cooki
   if (!campaignId) return null;
   return resolveCtx({
     campaignId,
-    headers: { cookie: headers.cookie, authorization: clerkToken ? `Bearer ${clerkToken}` : undefined },
+    headers: { cookie: headers.cookie, authorization: sessionToken ? `Bearer ${sessionToken}` : undefined },
   });
 }
 
@@ -105,7 +107,8 @@ export class TableGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
         return next(new Error("unavailable"));
       }
       if (!ctx) return next(new Error("unauthorized"));
-      socket.data = ctx;
+      const session = ctx.userId ? sessionTokenOf(socket.handshake.headers) : undefined;
+      socket.data = { ...ctx, session: session && hash(session) } satisfies Seat;
       next();
     });
   }
@@ -294,6 +297,15 @@ export class TableGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
     const room = rooms(campaignId).gm;
     if (!this.server.sockets.adapter.rooms.get(room)?.size) return;
     this.server.to(room).emit("journal", await listJournal(db, { campaignId, limit: JOURNAL_PUSH }));
+  }
+
+  // Disconnects the sockets of sessions that just ended: a sign-out or the provider's back-channel logout.
+  async endSessions(ended: string[]) {
+    if (!ended.length) return;
+    for (const s of await this.server.fetchSockets()) {
+      const session = (s.data as Seat).session;
+      if (session && ended.includes(session)) s.disconnect(true);
+    }
   }
 
   // Disconnects the sockets that just lost access: a removed member, the players of a revoked/deleted character, every

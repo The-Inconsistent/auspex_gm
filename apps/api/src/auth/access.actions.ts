@@ -68,7 +68,7 @@ export async function applyAccessAction(
       return r.length ? { ok: true } : fail("Member not found");
     }
     case "member.seat": {
-      // Only a user the app has seen: the id is a Clerk user id, and a typo mustn't seat nobody.
+      // Only a user the app has seen: the id is an app_user id, and a typo mustn't seat nobody.
       const [u] = await tx.select({ id: appUser.id }).from(appUser).where(eq(appUser.id, a.userId));
       if (!u) fail("User not found");
       // A player's seat becomes the GM's; their Agent goes back to reserve.

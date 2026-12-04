@@ -28,7 +28,7 @@ import { listLibrary } from "../library/library.service.ts";
 import { loadCodex, loadState } from "../table/table.state.ts";
 import { campaign, session } from "./campaign.schema.ts";
 
-// Constant-time compare against ADMIN_KEY (scripts only; people sign in with Clerk).
+// Constant-time compare against ADMIN_KEY (scripts only; people sign in with InconsisID).
 export function isAdmin(key: string | undefined) {
   const expected = process.env.ADMIN_KEY;
   if (!expected || !key) return false;

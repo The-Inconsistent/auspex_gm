@@ -1,15 +1,16 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, isNull, sql } from "drizzle-orm";
-import { SESSION_COOKIE, bearerOf, verifySession, type AuthUser } from "@wg/auth/api";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { SESSION_COOKIE, bearerOf, testUser, type AuthUser } from "@wg/auth/api";
 import type { Role } from "@wg/shared";
 import { db, type Tx } from "../core/db.ts";
 import { campaign } from "../campaign/campaign.schema.ts";
 import { accessToken, appUser, membership } from "./auth.schema.ts";
+import { SESSION_IDLE_MS, apiSession } from "./session.schema.ts";
 
-// Guest login cookie (a player QR token). Signed-in users use Clerk's `__session` instead.
+// Guest login cookie (a player QR token). Signed-in users hold the api's own session in SESSION_COOKIE instead.
 export const COOKIE = "wg_token";
 
-// Who is acting at one table. userId is the Clerk user; null for a guest. `admin` marks a Clerk admin acting as GM
+// Who is acting at one table. userId is the signed-in user; null for a guest. `admin` marks an admin acting as GM
 // without a seat: their actions are logged (admin_event). False for members, guests and the ADMIN_KEY scripts.
 export type Ctx = {
   campaignId: string;
@@ -21,6 +22,8 @@ export type Ctx = {
 
 export const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 export const newSecret = () => randomBytes(24).toString("base64url");
+// What a newSecret() can look like (base64url, 32 to 200 characters): anything else is never looked up.
+export const isSecret = (s: string | undefined): s is string => !!s && /^[A-Za-z0-9_-]{32,200}$/.test(s);
 
 // Guest player token for one character (the per-character QR).
 export async function issueToken(tx: Tx, { campaignId, characterId }: { campaignId: string; characterId: string }) {
@@ -60,23 +63,60 @@ export function readCookie(header: string | undefined, name = COOKIE): string | 
   }
 }
 
-// The signed-in Clerk user on a request, if any. Their display name is kept fresh for member lists and the lobby.
-export async function signedInUser(headers: { authorization?: string; cookie?: string }): Promise<AuthUser | null> {
-  const user = await verifySession(bearerOf(headers.authorization) ?? readCookie(headers.cookie, SESSION_COOKIE));
-  if (user) {
-    const role = user.admin ? "admin" : user.creator ? "creator" : null;
-    await db
-      .insert(appUser)
-      .values({ id: user.userId, name: user.name, role })
-      // Only when it actually changed, or the last-seen stamp has gone stale: the library builder autosaves every
-      // couple of seconds, and rewriting the same values on each request would churn a row version per save for nothing.
-      .onConflictDoUpdate({
-        target: appUser.id,
-        set: { name: user.name, role, lastSeenAt: new Date(), updatedAt: new Date() },
-        setWhere: sql`${appUser.name} is distinct from ${user.name} or ${appUser.role} is distinct from ${role} or ${appUser.lastSeenAt} < now() - interval '1 hour'`,
-      });
-  }
+// The session token on a request: a Bearer header from server-side Next, else the browser's cookie.
+export const sessionTokenOf = (headers: { authorization?: string; cookie?: string }) =>
+  bearerOf(headers.authorization) ?? readCookie(headers.cookie, SESSION_COOKIE);
+
+// Last-seen stamps are rewritten at most hourly: the library builder autosaves every couple of seconds, and a write per
+// request would churn a row version per save for nothing.
+const SEEN_EVERY_MS = 3600_000;
+
+// The smoke test's users (AUTH_TEST_SECRET, dev only) have no sign-in behind them, so their row is made here.
+async function testSignedIn(user: AuthUser) {
+  const role = user.admin ? "admin" : user.creator ? "creator" : null;
+  await db
+    .insert(appUser)
+    .values({ id: user.userId, name: user.name, role })
+    .onConflictDoUpdate({
+      target: appUser.id,
+      set: { name: user.name, role, lastSeenAt: new Date(), updatedAt: new Date() },
+      setWhere: sql`${appUser.name} is distinct from ${user.name} or ${appUser.role} is distinct from ${role}`,
+    });
   return user;
+}
+
+// The signed-in user on a request, if any: the session row and its user. The role is app_user's, kept from Clerk until
+// InconsisID grants roles per app (issue #361, InconsisID#58).
+export async function signedInUser(headers: { authorization?: string; cookie?: string }): Promise<AuthUser | null> {
+  const token = sessionTokenOf(headers);
+  const test = testUser(token);
+  if (test) return testSignedIn(test);
+  if (!isSecret(token)) return null;
+  const now = Date.now();
+  const tokenHash = hash(token);
+  const [row] = await db
+    .select({ userId: appUser.id, name: appUser.name, role: appUser.role, lastSeenAt: apiSession.lastSeenAt })
+    .from(apiSession)
+    .innerJoin(appUser, eq(appUser.id, apiSession.userId))
+    .where(
+      and(
+        eq(apiSession.tokenHash, tokenHash),
+        gt(apiSession.expiresAt, new Date(now)),
+        gt(apiSession.lastSeenAt, new Date(now - SESSION_IDLE_MS)),
+      ),
+    );
+  if (!row) return null;
+  if (row.lastSeenAt.getTime() < now - SEEN_EVERY_MS) {
+    const seen = new Date(now);
+    await db.update(apiSession).set({ lastSeenAt: seen }).where(eq(apiSession.tokenHash, tokenHash));
+    await db.update(appUser).set({ lastSeenAt: seen }).where(eq(appUser.id, row.userId));
+  }
+  return {
+    userId: row.userId,
+    name: row.name,
+    creator: row.role === "creator" || row.role === "admin",
+    admin: row.role === "admin",
+  };
 }
 
 // The caller at `campaignId`: a signed-in member first, else a guest token for that same campaign.

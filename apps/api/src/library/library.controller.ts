@@ -52,7 +52,7 @@ async function refusing<T>(fn: () => Promise<T>): Promise<T> {
 // A character library for signed-in users, and the book content the builder needs outside a campaign (issue #14).
 //
 // Book text without a seat: an account is the gate, and sign-up is invite only (CLAUDE.md, Copyright).
-// ponytail: invite-only Clerk is the gate, add a role check if sign-up opens
+// ponytail: the invite-only sign-in (sign-in.service.ts linkIdentity) is the gate, add a role check if that opens
 //
 // This is the documented exception to "one mutation path" (docs/backend.md): a library character is nobody's live state,
 // so there is no campaign room to broadcast to and no action to queue.

@@ -83,7 +83,7 @@ export async function listEvents(): Promise<AdminEvent[]> {
   return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
 }
 
-// A Clerk admin acting as one game's GM without a seat, which is what every /api/admin write runs as.
+// An admin acting as one game's GM without a seat, which is what every /api/admin write runs as.
 const adminCtx = ({ campaignId, adminId }: { campaignId: string; adminId: string }): Ctx => ({
   campaignId,
   role: "gm",

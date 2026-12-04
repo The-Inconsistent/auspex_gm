@@ -1,5 +1,5 @@
 // End-to-end check against a running api (bun run dev:api) + postgres (bun run dev:db). The api must run with
-// CLERK_TEST_SECRET set (apps/api/.env, dev only), so these tests can act as signed-in Clerk users.
+// AUTH_TEST_SECRET set (apps/api/.env, dev only), so these tests can act as signed-in users.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
@@ -51,9 +51,9 @@ import {
 
 const API = process.env.API_URL ?? `http://localhost:${process.env.PORT ?? 4000}`;
 
-// A test-only Clerk session token (packages/auth/src/api.ts) and the headers that carry one.
-const clerk = (userId: string, role: "creator" | "member" | "admin" = "member") =>
-  testSessionToken({ secret: process.env.CLERK_TEST_SECRET ?? "", userId, role });
+// A test-only session token (packages/auth/src/api.ts) and the headers that carry one.
+const userToken = (userId: string, role: "creator" | "member" | "admin" = "member") =>
+  testSessionToken({ secret: process.env.AUTH_TEST_SECRET ?? "", userId, role });
 // An ack without its journal `entry` (an applied change carries the id of the entry it became, for UNDO), so a test can
 // compare the rest whole. A success that did change something has to carry one.
 const sansEntry = (r: ActionResult): ActionResult => {
@@ -82,7 +82,7 @@ const put = (path: string, body: unknown, headers: Record<string, string> = {}) 
 const del = (path: string, headers: Record<string, string> = {}) =>
   fetch(`${API}/api${path}`, { method: "DELETE", headers });
 
-// A socket as a GM or player: `auth` carries campaignId plus a Clerk test token, a guest token or the admin key;
+// A socket as a GM or player: `auth` carries campaignId plus a test session token, a guest token or the admin key;
 // `headers` can carry a guest cookie instead.
 function connect({ auth, headers }: { auth: Record<string, string>; headers?: Record<string, string> }) {
   const socket = io(API, { auth, extraHeaders: headers, transports: ["websocket"], reconnection: false });
@@ -123,24 +123,24 @@ async function eventually(check: () => boolean, what: string) {
 // A new campaign created by a signed-in creator, and that GM's socket.
 // `ip`: a socket from another address, for a test that would push the suite past the per-IP connect limit.
 async function newCampaign(name: string, tier: number, ip?: string) {
-  const gmClerk = clerk(`gm-${name}`, "creator");
-  const res = await post("/campaigns", { name, tier }, bearer(gmClerk));
+  const gmToken = userToken(`gm-${name}`, "creator");
+  const res = await post("/campaigns", { name, tier }, bearer(gmToken));
   const { campaignId } = (await res.json()) as { campaignId: string };
   const gm = connect({
-    auth: { campaignId, clerkToken: gmClerk },
+    auth: { campaignId, sessionToken: gmToken },
     headers: ip ? { "cf-connecting-ip": ip } : undefined,
   });
   await gm.until((s) => s.campaign.name === name);
-  return { ...gm, campaignId, gmClerk };
+  return { ...gm, campaignId, gmToken };
 }
 
 const threatOf = (s: LiveState) => s.encounter?.combatants.find((c): c is ThreatCombatant => c.kind === "threat");
 
 test("NEW CAMPAIGN: the Frameworks before a campaign exists, then one POST with every step", async () => {
   assert.equal((await get("/frameworks")).status, 401, "book text needs a signed-in user");
-  assert.equal((await get("/frameworks", bearer(clerk("not-a-creator")))).status, 403, "and the creator role");
-  const gmClerk = clerk("gm-new-campaign", "creator");
-  const frameworks = await get("/frameworks", bearer(gmClerk));
+  assert.equal((await get("/frameworks", bearer(userToken("not-a-creator")))).status, 403, "and the creator role");
+  const gmToken = userToken("gm-new-campaign", "creator");
+  const frameworks = await get("/frameworks", bearer(gmToken));
   assert.equal(frameworks.status, 200);
   assert.ok(((await frameworks.json()) as FrameworkCatalogue).patrons.length > 0);
 
@@ -152,35 +152,35 @@ test("NEW CAMPAIGN: the Frameworks before a campaign exists, then one POST with 
     limits: ["body horror"],
   };
   const tooLong = { name: "Fresh", tier: 3, limits: ["x".repeat(61)] };
-  assert.equal((await post("/campaigns", tooLong, bearer(gmClerk))).status, 400, "the same limits as campaign.update");
-  const created = await post("/campaigns", { name: "Fresh", tier: 3, ...setup }, bearer(gmClerk));
+  assert.equal((await post("/campaigns", tooLong, bearer(gmToken))).status, 400, "the same limits as campaign.update");
+  const created = await post("/campaigns", { name: "Fresh", tier: 3, ...setup }, bearer(gmToken));
   assert.equal(created.status, 201);
   const { campaignId } = (await created.json()) as { campaignId: string };
   // The export reads the row back without a socket (the suite is near the connect rate limit).
-  const file = (await (await get(`/campaigns/${campaignId}/export`, bearer(gmClerk))).json()) as CampaignExport;
+  const file = (await (await get(`/campaigns/${campaignId}/export`, bearer(gmToken))).json()) as CampaignExport;
   const { framework, frameworkBonus, patron, kind, limits } = file.campaign;
   assert.deepEqual({ framework, frameworkBonus, patron, kind, limits }, setup);
   assert.equal(file.campaign.tier, 3);
 });
 
 test("GM and player share a table", async (t) => {
-  const gmClerk = clerk("gm-smoke", "creator");
+  const gmToken = userToken("gm-smoke", "creator");
   assert.equal(
     (await post("/campaigns", { name: "Smoke", tier: 2 })).status,
     401,
     "creating a game needs a signed-in user",
   );
   assert.equal(
-    (await post("/campaigns", { name: "Smoke", tier: 2 }, bearer(clerk("not-a-creator")))).status,
+    (await post("/campaigns", { name: "Smoke", tier: 2 }, bearer(userToken("not-a-creator")))).status,
     403,
     "and the creator role",
   );
-  const created = await post("/campaigns", { name: "Smoke", tier: 2 }, bearer(gmClerk));
+  const created = await post("/campaigns", { name: "Smoke", tier: 2 }, bearer(gmToken));
   assert.equal(created.status, 201);
   const { campaignId } = (await created.json()) as { campaignId: string };
   assert.equal((await post("/join", { token: "nope" })).status, 401);
 
-  const gm = connect({ auth: { campaignId, clerkToken: gmClerk } });
+  const gm = connect({ auth: { campaignId, sessionToken: gmToken } });
   t.after(() => gm.socket.close());
   await gm.until((s) => s.campaign.name === "Smoke");
 
@@ -732,19 +732,19 @@ test("GM and player share a table", async (t) => {
   await gm.until((s) => s.campaign.ruin === 0);
 
   // The bestiary endpoint is GM-only.
-  assert.equal((await get(`/campaigns/${campaignId}/threats`, bearer(gmClerk))).status, 200);
+  assert.equal((await get(`/campaigns/${campaignId}/threats`, bearer(gmToken))).status, 200);
   assert.equal((await get(`/campaigns/${campaignId}/threats`, { cookie: `wg_token=${issued.token}` })).status, 403);
   assert.equal(
-    (await get(`/campaigns/${campaignId}/threats`, bearer(clerk("stranger")))).status,
+    (await get(`/campaigns/${campaignId}/threats`, bearer(userToken("stranger")))).status,
     401,
     "not seated here",
   );
   // The Wargear catalogue is book text too: GM only.
-  const catalogue = await get(`/campaigns/${campaignId}/wargear`, bearer(gmClerk));
+  const catalogue = await get(`/campaigns/${campaignId}/wargear`, bearer(gmToken));
   assert.ok(catalogue.status === 200 && ((await catalogue.json()) as unknown[]).length > 100);
   assert.equal((await get(`/campaigns/${campaignId}/wargear`, { cookie: `wg_token=${issued.token}` })).status, 403);
   // So are the scene presets (issue #39): the sample DNs per Skill (Core pp.122-126) and the books' event tables.
-  const presets = await get(`/campaigns/${campaignId}/scene-presets`, bearer(gmClerk));
+  const presets = await get(`/campaigns/${campaignId}/scene-presets`, bearer(gmToken));
   assert.equal(presets.status, 200);
   const { skillDns, tables, pools, hazards, spaceHulk } = (await presets.json()) as ScenePresets;
   assert.equal(skillDns.length, 85);
@@ -792,14 +792,14 @@ test("GM and player share a table", async (t) => {
     403,
   );
   // And the printed patrons and Frameworks for SETUP's picker (issue #45).
-  const frameworks = await get(`/campaigns/${campaignId}/frameworks`, bearer(gmClerk));
+  const frameworks = await get(`/campaigns/${campaignId}/frameworks`, bearer(gmToken));
   assert.equal(frameworks.status, 200);
   const { patrons } = (await frameworks.json()) as FrameworkCatalogue;
   assert.ok(patrons.some((p) => p.options.some((o) => o.name === "Varonius Vanguard")));
   assert.equal((await get(`/campaigns/${campaignId}/frameworks`, { cookie: `wg_token=${issued.token}` })).status, 403);
-  assert.equal((await get(`/campaigns/${campaignId}/frameworks`, bearer(clerk("stranger")))).status, 401);
+  assert.equal((await get(`/campaigns/${campaignId}/frameworks`, bearer(userToken("stranger")))).status, 401);
   // CODEX › FACTIONS' Keywords (issue #46): keyword records and the ones sub-factions fill in, GM only.
-  const factionPresets = await get(`/campaigns/${campaignId}/faction-presets`, bearer(gmClerk));
+  const factionPresets = await get(`/campaigns/${campaignId}/faction-presets`, bearer(gmToken));
   assert.equal(factionPresets.status, 200);
   const { keywords, presets: printed } = (await factionPresets.json()) as FactionPresets;
   assert.ok(
@@ -815,7 +815,7 @@ test("GM and player share a table", async (t) => {
     (await get(`/campaigns/${campaignId}/faction-presets`, { cookie: `wg_token=${issued.token}` })).status,
     403,
   );
-  assert.equal((await get(`/campaigns/${campaignId}/faction-presets`, bearer(clerk("stranger")))).status, 401);
+  assert.equal((await get(`/campaigns/${campaignId}/faction-presets`, bearer(userToken("stranger")))).status, 401);
   // A Keyword the books don't list saves as typed, and a faction never reaches a phone.
   const kommandos = await gm.send({
     type: "codex.save",
@@ -845,7 +845,7 @@ test("GM and player share a table", async (t) => {
   }, "a printed faction saves with its Keyword and cite");
   assert.ok(!printed.some((p) => p.source === "apocrypha"), "no homebrew factions unless the campaign allows them");
   // ROLL NAME and ROLL LOOK (issue #48): the name and appearance tables, GM only, no homebrew books unless allowed.
-  const flavour = await get(`/campaigns/${campaignId}/flavour`, bearer(gmClerk));
+  const flavour = await get(`/campaigns/${campaignId}/flavour`, bearer(gmToken));
   assert.equal(flavour.status, 200);
   const flavourList = (await flavour.json()) as FlavourTable[];
   assert.ok(
@@ -858,13 +858,13 @@ test("GM and player share a table", async (t) => {
   );
   assert.ok(rollLook({ tables: flavourList, species: "aeldari" })?.line, "the tables roll a look");
   assert.equal((await get(`/campaigns/${campaignId}/flavour`, { cookie: `wg_token=${issued.token}` })).status, 403);
-  assert.equal((await get(`/campaigns/${campaignId}/flavour`, bearer(clerk("stranger")))).status, 401);
+  assert.equal((await get(`/campaigns/${campaignId}/flavour`, bearer(userToken("stranger")))).status, 401);
   // CODEX › NPCS (issue #47): printed NPCs, GM only. The catalogue's patrons come in with their cite.
-  const npcPresets = await get(`/campaigns/${campaignId}/npc-presets`, bearer(gmClerk));
+  const npcPresets = await get(`/campaigns/${campaignId}/npc-presets`, bearer(gmToken));
   assert.equal(npcPresets.status, 200);
   const printedNpcs = (await npcPresets.json()) as NpcPreset[];
   assert.equal((await get(`/campaigns/${campaignId}/npc-presets`, { cookie: `wg_token=${issued.token}` })).status, 403);
-  assert.equal((await get(`/campaigns/${campaignId}/npc-presets`, bearer(clerk("stranger")))).status, 401);
+  assert.equal((await get(`/campaigns/${campaignId}/npc-presets`, bearer(userToken("stranger")))).status, 401);
   const fylamon = await gm.send({
     type: "codex.save",
     kind: "npc",
@@ -921,9 +921,9 @@ test("GM and player share a table", async (t) => {
   assert.ok(!playerRules.includes("test-fail-forward"), "Fail Forward is the GM's");
   assert.ok(!playerRules.includes("character-ruin"), "so is Ruin (§11.76)");
   assert.ok(playerRules.includes("character-complications"), "Complications are in the Rules chapter");
-  const gmRules = (await (await get(`/campaigns/${campaignId}/rules`, bearer(gmClerk))).json()) as RuleEntry[];
+  const gmRules = (await (await get(`/campaigns/${campaignId}/rules`, bearer(gmToken))).json()) as RuleEntry[];
   assert.ok(gmRules.some((r) => r.id === "test-fail-forward") && gmRules.some((r) => r.id === "character-ruin"));
-  assert.equal((await get(`/campaigns/${campaignId}/rules`, bearer(clerk("stranger")))).status, 401);
+  assert.equal((await get(`/campaigns/${campaignId}/rules`, bearer(userToken("stranger")))).status, 401);
 
   // Scripts (seed) open a table with the admin key.
   const admin = connect({ auth: { campaignId, adminKey: process.env.ADMIN_KEY! } });
@@ -1107,7 +1107,7 @@ test("the next session: a date for every seat, an .ics, cleared when it starts (
 
   const lobby = async (token: string) =>
     ((await (await get("/lobby", bearer(token))).json()) as Lobby).mine.find((g) => g.id === gm.campaignId);
-  assert.equal((await lobby(gm.gmClerk))?.nextSessionAt, at, "on a member's card");
+  assert.equal((await lobby(gm.gmToken))?.nextSessionAt, at, "on a member's card");
 
   assert.ok((await gm.send({ type: "session.start" })).ok);
   const started = await p.until((s) => s.campaign.nextSessionAt === null);
@@ -1396,7 +1396,7 @@ test("table screen: a read-only seat with no character, the table's view and no 
 });
 
 test("a malformed login cookie is refused, not fatal", async () => {
-  const bad = { cookie: "wg_token=%; __session=%" }; // decodeURIComponent throws on these
+  const bad = { cookie: "wg_token=%; __Host-wg_session=%" }; // decodeURIComponent throws on these
   assert.equal((await get("/guest", bad)).status, 401);
   assert.equal((await get("/lobby", bad)).status, 401);
   const socket = io(API, { transports: ["websocket"], reconnection: false, extraHeaders: bad });
@@ -1806,10 +1806,10 @@ test("accounts: lobby, room and character invites, guests, removing a member", a
   const gm = await newCampaign("Invites", 2);
   t.after(() => gm.socket.close());
   const cid = gm.campaignId;
-  const ana = clerk("ana"),
-    bob = clerk("bob"),
-    cat = clerk("cat"),
-    zed = clerk("zed");
+  const ana = userToken("ana"),
+    bob = userToken("bob"),
+    cat = userToken("cat"),
+    zed = userToken("zed");
   const pre = await gm.send({ type: "character.create", name: "Pregen" });
   const spare = await gm.send({ type: "character.create", name: "Spare" });
   assert.ok(pre.ok && pre.id && spare.ok && spare.id);
@@ -1844,7 +1844,7 @@ test("accounts: lobby, room and character invites, guests, removing a member", a
   );
 
   // A member plays only their own character; a guest's cookie opens the same table.
-  const anaSock = connect({ auth: { campaignId: cid, clerkToken: ana } });
+  const anaSock = connect({ auth: { campaignId: cid, sessionToken: ana } });
   const guestSock = connect({ auth: { campaignId: cid }, headers: { cookie: guestCookie } });
   t.after(() => (anaSock.socket.close(), guestSock.socket.close()));
   const seen = await anaSock.until((s) => s.characters.length === 3);
@@ -1987,14 +1987,14 @@ test("seat.leave: a player gives the Agent back to the room QR", async (t) => {
       .map((c) => c.id)
       .sort();
 
-  const leaver = clerk("leaver");
+  const leaver = userToken("leaver");
   assert.equal((await post(`/invites/${room.token}/accept`, { characterId: a.id }, bearer(leaver))).status, 200);
   const guest = await post(`/invites/${room.token}/accept`, { characterId: b.id, asGuest: true });
   const guestCookie = (guest.headers.get("set-cookie") ?? "").split(";")[0]!;
   assert.deepEqual(await open(), [], "both Agents claimed");
   await gm.until((s) => s.access.guests.includes(b.id!) && s.access.members.some((m) => m.characterId === a.id));
 
-  const member = connect({ auth: { campaignId: cid, clerkToken: leaver } });
+  const member = connect({ auth: { campaignId: cid, sessionToken: leaver } });
   const guestSock = connect({ auth: { campaignId: cid }, headers: { cookie: guestCookie } });
   t.after(() => (member.socket.close(), guestSock.socket.close()));
   assert.deepEqual(await gm.send({ type: "seat.leave" }), { ok: false, error: "Only a seated player can leave" });
@@ -2010,7 +2010,7 @@ test("character builder: the creation catalogue for seats, and character.build d
 
   // The catalogue is book text: seats only, without the homebrew books unless the campaign allows them.
   assert.equal((await get(`/campaigns/${gm.campaignId}/creation`)).status, 401);
-  const res = await get(`/campaigns/${gm.campaignId}/creation`, bearer(gm.gmClerk));
+  const res = await get(`/campaigns/${gm.campaignId}/creation`, bearer(gm.gmToken));
   assert.equal(res.status, 200);
   const payload = (await res.json()) as CreationPayload;
   assert.equal(payload.homebrew, false);
@@ -2018,12 +2018,12 @@ test("character builder: the creation catalogue for seats, and character.build d
   assert.ok(!payload.creation.archetypes.some((a) => a.source === "apocrypha"));
   const etag = res.headers.get("etag")!;
   assert.equal(
-    (await get(`/campaigns/${gm.campaignId}/creation`, { ...bearer(gm.gmClerk), "if-none-match": etag })).status,
+    (await get(`/campaigns/${gm.campaignId}/creation`, { ...bearer(gm.gmToken), "if-none-match": etag })).status,
     304,
   );
   assert.ok((await gm.send({ type: "campaign.update", homebrew: true })).ok);
   const withHomebrew = (await (
-    await get(`/campaigns/${gm.campaignId}/creation`, bearer(gm.gmClerk))
+    await get(`/campaigns/${gm.campaignId}/creation`, bearer(gm.gmToken))
   ).json()) as CreationPayload;
   assert.ok(withHomebrew.creation.archetypes.some((a) => a.source === "apocrypha"));
 
@@ -2053,7 +2053,7 @@ test("character builder: the creation catalogue for seats, and character.build d
   // /api/creation already) the text too.
   assert.ok(previewed.stats.abilities.length > 0 && previewed.stats.abilities.every((r) => r.text === ""));
   const signedIn = (
-    (await (await get(`/invites/${veylInvite.token}`, bearer(clerk("reader")))).json()) as { character: Character }
+    (await (await get(`/invites/${veylInvite.token}`, bearer(userToken("reader")))).json()) as { character: Character }
   ).character;
   assert.ok(
     signedIn.stats.abilities.some((r) => r.text !== ""),
@@ -2332,18 +2332,14 @@ test("the guest door is rate limited per caller IP", async () => {
 test("the character library: a signed-in user builds without a campaign (issue #14)", async () => {
   // A fresh user per run: library rows outlive a test, unlike a campaign, which each test creates for itself.
   const who = `library-${Date.now()}`;
-  const owner = clerk(`${who}-owner`);
-  const stranger = clerk(`${who}-stranger`);
+  const owner = userToken(`${who}-owner`);
+  const stranger = userToken(`${who}-stranger`);
 
   // Book text needs an account: no seat, but no anonymous callers and no guests either.
   assert.equal((await get("/library")).status, 401);
   assert.equal((await get("/creation")).status, 401);
   assert.equal((await get("/rules")).status, 401);
-  assert.equal(
-    (await get("/library", { cookie: "wg_token=not-a-clerk-session" })).status,
-    401,
-    "a guest has no library",
-  );
+  assert.equal((await get("/library", { cookie: "wg_token=not-a-session" })).status, 401, "a guest has no library");
 
   // The catalogue outside a campaign: the caller picks the books, because no campaign decides for them.
   const official = await get("/creation", bearer(owner));
@@ -2419,7 +2415,7 @@ test("the character library: a signed-in user builds without a campaign (issue #
 
   // One account is bounded: 20 characters (LIBRARY_CAP), then it has to delete one. The cap is exact, so a burst of
   // concurrent posts can't overshoot it (the insert locks the owner's row).
-  const capped = clerk(`${who}-hoarder`);
+  const capped = userToken(`${who}-hoarder`);
   const burst = await Promise.all(Array.from({ length: LIBRARY_CAP + 10 }, () => post("/library", {}, bearer(capped))));
   assert.equal(burst.filter((r) => r.status === 201).length, LIBRARY_CAP, `${LIBRARY_CAP} created, the rest refused`);
   const refusedCap = burst.find((r) => r.status === 400)!;
@@ -2433,7 +2429,7 @@ test("the character library: a signed-in user builds without a campaign (issue #
 });
 
 test("a library character comes into a campaign as a copy (issue #14 step 4)", async (t) => {
-  const owner = clerk(`import-${Date.now()}`);
+  const owner = userToken(`import-${Date.now()}`);
   const created = await post("/library", {}, bearer(owner));
   const { id } = (await created.json()) as LibraryCharacter;
   assert.equal((await put(`/library/${id}`, { name: "Sila", build: disruptor }, bearer(owner))).status, 200);
@@ -2499,12 +2495,12 @@ test("ADD FROM BOOK copies a printed place and the places inside it (issue #50)"
   const gm = await newCampaign("Places", 3);
   t.after(() => gm.socket.close());
   const path = `/campaigns/${gm.campaignId}/places`;
-  const res = await get(path, bearer(gm.gmClerk));
+  const res = await get(path, bearer(gm.gmToken));
   assert.equal(res.status, 200);
   const list = (await res.json()) as PlaceSummary[];
   const primus = list.find((p) => p.id === "core-gilead-primus")!;
   assert.deepEqual(Object.keys(primus).sort(), ["id", "name", "page", "parentId", "source"], "no printed text");
-  assert.equal((await get(path, bearer(clerk("stranger")))).status, 401);
+  assert.equal((await get(path, bearer(userToken("stranger")))).status, 401);
 
   const sector = await gm.send({ type: "codex.save", kind: "location", data: { name: "Sector", revealed: true } });
   assert.ok(sector.ok && sector.id);
@@ -2554,7 +2550,7 @@ test("ADD FROM BOOK copies a printed place and the places inside it (issue #50)"
 test("the Space Hulk Generator writes a hulk with its rooms, and rooms into a place (issue #50 step 8)", async (t) => {
   const gm = await newCampaign("Hulk", 3);
   t.after(() => gm.socket.close());
-  const res = await get(`/campaigns/${gm.campaignId}/scene-presets`, bearer(gm.gmClerk));
+  const res = await get(`/campaigns/${gm.campaignId}/scene-presets`, bearer(gm.gmToken));
   const g = ((await res.json()) as ScenePresets).spaceHulk!;
   const [o1, o2] = g.origin.rows as [HulkRow, HulkRow];
   const [r1, r2, r3] = g.rooms.rows as [HulkRow, HulkRow, HulkRow];
@@ -2658,17 +2654,17 @@ test("items: what the Agents can find, in a place, with an NPC or on a scene (is
   );
 
   // An export carries the items, and an import remaps where they lie and who has them.
-  const file = await (await get(`/campaigns/${gm.campaignId}/export`, bearer(gm.gmClerk))).json();
+  const file = await (await get(`/campaigns/${gm.campaignId}/export`, bearer(gm.gmToken))).json();
   assert.equal(file.codex.items.length, 2);
   const unknown = structuredClone(file);
   unknown.codex.items[0].wargearId = "nope";
-  assert.equal((await post("/campaigns/import", { file: unknown }, bearer(gm.gmClerk))).status, 400);
+  assert.equal((await post("/campaigns/import", { file: unknown }, bearer(gm.gmToken))).status, 400);
   const twoHolders = structuredClone(file);
   twoHolders.codex.items[0].npcId = tull;
-  assert.equal((await post("/campaigns/import", { file: twoHolders }, bearer(gm.gmClerk))).status, 400);
-  const r = await post("/campaigns/import", { file }, bearer(gm.gmClerk));
+  assert.equal((await post("/campaigns/import", { file: twoHolders }, bearer(gm.gmToken))).status, 400);
+  const r = await post("/campaigns/import", { file }, bearer(gm.gmToken));
   assert.equal(r.status, 201);
-  const copy = connect({ auth: { campaignId: (await r.json()).campaignId, clerkToken: gm.gmClerk } });
+  const copy = connect({ auth: { campaignId: (await r.json()).campaignId, sessionToken: gm.gmToken } });
   t.after(() => copy.socket.close());
   await eventually(() => copy.codex()?.items.length === 2, "the imported items");
   const cx = copy.codex()!;
@@ -2852,7 +2848,7 @@ test("FROM LOOT TABLE: a book row makes loose items with its text in GM NOTES (i
   const gm = await newCampaign("Loot", 3);
   t.after(() => gm.socket.close());
   const presets = (await (
-    await get(`/campaigns/${gm.campaignId}/scene-presets`, bearer(gm.gmClerk))
+    await get(`/campaigns/${gm.campaignId}/scene-presets`, bearer(gm.gmToken))
   ).json()) as ScenePresets;
   const trinkets = presets.loot.find((x) => x.id === "core-trinkets-1")!;
   const row = trinkets.rows[0]!;
@@ -3103,34 +3099,34 @@ test("export and import: a campaign file becomes a new campaign, whole or as a f
   assert.deepEqual([seen.hazards, seen.hazardList], ["", []]);
   const exportPath = `/campaigns/${gm.campaignId}/export`;
   assert.equal((await get(exportPath, { cookie: `wg_token=${player.token}` })).status, 403, "GM only");
-  const res = await get(exportPath, bearer(gm.gmClerk));
+  const res = await get(exportPath, bearer(gm.gmToken));
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-disposition") ?? "", /export\.auspex\.json/);
   const file = await res.json();
   const exported = (file as CampaignExport).characters[0]!.stats.weapons[0]!;
   assert.ok(exported.traits.includes("Rapid Fire (2)") && !exported.effects, "the file holds the stored line");
 
-  assert.equal((await post("/campaigns/import", { file }, bearer(clerk("not-a-creator")))).status, 403);
-  assert.equal((await post("/campaigns/import", { file: { format: "pack" } }, bearer(gm.gmClerk))).status, 400);
+  assert.equal((await post("/campaigns/import", { file }, bearer(userToken("not-a-creator")))).status, 403);
+  assert.equal((await post("/campaigns/import", { file: { format: "pack" } }, bearer(gm.gmToken))).status, 400);
   assert.equal((file as CampaignExport).codex.customThreats[0]?.id, "custom-pit-beast", "the file holds it");
   const notCustom = structuredClone(file);
   notCustom.codex.customThreats[0].source = "core";
   assert.equal(
-    (await post("/campaigns/import", { file: notCustom }, bearer(gm.gmClerk))).status,
+    (await post("/campaigns/import", { file: notCustom }, bearer(gm.gmToken))).status,
     400,
     "a custom threat claiming a book is refused",
   );
   const twice = structuredClone(file);
   twice.codex.customThreats.push(structuredClone(twice.codex.customThreats[0]));
   assert.equal(
-    (await post("/campaigns/import", { file: twice }, bearer(gm.gmClerk))).status,
+    (await post("/campaigns/import", { file: twice }, bearer(gm.gmToken))).status,
     400,
     "two customs with one id are refused, not left to the unique constraint",
   );
   const longSlug = structuredClone(file);
   longSlug.codex.customThreats.push({ ...longSlug.codex.customThreats[0], id: `custom-${"a".repeat(61)}` });
   assert.equal(
-    (await post("/campaigns/import", { file: longSlug }, bearer(gm.gmClerk))).status,
+    (await post("/campaigns/import", { file: longSlug }, bearer(gm.gmToken))).status,
     400,
     "a slug threat.save and threat.delete would refuse is refused here too",
   );
@@ -3142,10 +3138,10 @@ test("export and import: a campaign file becomes a new campaign, whole or as a f
     ...pit,
     id: i ? `${pit.id}-${i + 1}` : pit.id,
   }));
-  const fullRes = await post("/campaigns/import", { file: full }, bearer(gm.gmClerk));
+  const fullRes = await post("/campaigns/import", { file: full }, bearer(gm.gmToken));
   assert.equal(fullRes.status, 201);
   const fullGm = connect({
-    auth: { campaignId: ((await fullRes.json()) as { campaignId: string }).campaignId, clerkToken: gm.gmClerk },
+    auth: { campaignId: ((await fullRes.json()) as { campaignId: string }).campaignId, sessionToken: gm.gmToken },
   });
   t.after(() => fullGm.socket.close());
   await eventually(() => fullGm.codex()?.customThreats.length === CUSTOM_THREAT_CAP, "a campaign at the cap");
@@ -3156,21 +3152,21 @@ test("export and import: a campaign file becomes a new campaign, whole or as a f
   });
   const forged = structuredClone(file);
   forged.codex.adventures[0].beats[0].encounter[0].threatId = "nope";
-  assert.equal((await post("/campaigns/import", { file: forged }, bearer(gm.gmClerk))).status, 400, "unknown threat");
+  assert.equal((await post("/campaigns/import", { file: forged }, bearer(gm.gmToken))).status, 400, "unknown threat");
   const unknownHazard = structuredClone(file);
   unknownHazard.codex.locations[1].hazardList[0].hazardId = "nope";
   assert.equal(
-    (await post("/campaigns/import", { file: unknownHazard }, bearer(gm.gmClerk))).status,
+    (await post("/campaigns/import", { file: unknownHazard }, bearer(gm.gmToken))).status,
     400,
     "unknown hazard",
   );
   const loop = structuredClone(file);
   loop.codex.locations[0].parentId = loop.codex.locations[1].id; // Hive inside Spire, inside Hive
-  assert.equal((await post("/campaigns/import", { file: loop }, bearer(gm.gmClerk))).status, 400, "a place loop");
+  assert.equal((await post("/campaigns/import", { file: loop }, bearer(gm.gmToken))).status, 400, "a place loop");
   const orphan = structuredClone(file);
   orphan.codex.handouts[0].audience = [crypto.randomUUID()];
   assert.equal(
-    (await post("/campaigns/import", { file: orphan }, bearer(gm.gmClerk))).status,
+    (await post("/campaigns/import", { file: orphan }, bearer(gm.gmToken))).status,
     400,
     "a private handout's reader must come along, or it would reach every player",
   );
@@ -3178,10 +3174,10 @@ test("export and import: a campaign file becomes a new campaign, whole or as a f
   assert.equal((await post("/join", { token: "x".repeat(200_000) })).status, 413);
 
   const open = async (fresh: boolean) => {
-    const r = await post("/campaigns/import", { file, fresh }, bearer(gm.gmClerk));
+    const r = await post("/campaigns/import", { file, fresh }, bearer(gm.gmToken));
     assert.equal(r.status, 201);
     const { campaignId } = (await r.json()) as { campaignId: string };
-    const s = connect({ auth: { campaignId, clerkToken: gm.gmClerk } });
+    const s = connect({ auth: { campaignId, sessionToken: gm.gmToken } });
     t.after(() => s.socket.close());
     const state = await s.until((x) => x.campaign.name === "Export");
     await eventually(() => !!s.codex(), "the imported codex");
@@ -3242,7 +3238,7 @@ test("export and import: a campaign file becomes a new campaign, whole or as a f
   const scene2 = ["Hold the lift", true, "resolve 5", "Each failed Survival Test Barrage 1"];
   assert.deepEqual(exitTo(whole.codex), scene2, "and the Ruin and Glory lines (issue #40)");
   assert.equal(whole.codex.sessions.length, 1);
-  assert.equal((await get("/lobby", bearer(gm.gmClerk)).then((r) => r.json())).mine.length >= 2, true);
+  assert.equal((await get("/lobby", bearer(gm.gmToken)).then((r) => r.json())).mine.length >= 2, true);
 
   const fresh = await open(true);
   assert.equal(fresh.state.characters[0]?.wounds, 0);
@@ -3653,9 +3649,9 @@ test("custom threats: saved, used, refused and never sent to a player", async (t
 });
 
 test("admin: acts as GM without a seat, housekeeping over REST, archive and delete", async (t) => {
-  const admin = bearer(clerk("root-admin", "admin"));
-  const creator = bearer(clerk("admin-gm", "creator"));
-  const member = bearer(clerk("admin-member"));
+  const admin = bearer(userToken("root-admin", "admin"));
+  const creator = bearer(userToken("admin-gm", "creator"));
+  const member = bearer(userToken("admin-member"));
   const adminId = "root-admin";
   const act = async (id: string, action: ActionInput) =>
     (await (await post(`/admin/campaigns/${id}/action`, action, admin)).json()) as ActionResult;
@@ -3663,9 +3659,9 @@ test("admin: acts as GM without a seat, housekeeping over REST, archive and dele
     const created = await post("/campaigns", { name, tier: 2 }, creator);
     return ((await created.json()) as { campaignId: string }).campaignId;
   };
-  const gmClerk = clerk("admin-gm", "creator");
+  const gmToken = userToken("admin-gm", "creator");
   const campaignId = await gmGame("Admin Table");
-  await get("/lobby", bearer(clerk("second-gm"))); // a user the app has seen, for member.seat
+  await get("/lobby", bearer(userToken("second-gm"))); // a user the app has seen, for member.seat
 
   // No seat, no membership row: the admin is the GM here and PARTY doesn't list them. Not even a member gets in.
   const me = (await (await get(`/campaigns/${campaignId}/me`, admin)).json()) as Me;
@@ -3706,7 +3702,7 @@ test("admin: acts as GM without a seat, housekeeping over REST, archive and dele
   );
 
   // Its own address, under the per-IP connect limit.
-  const gm = connect({ auth: { campaignId, clerkToken: gmClerk }, headers: { "cf-connecting-ip": "10.19.13.1" } });
+  const gm = connect({ auth: { campaignId, sessionToken: gmToken }, headers: { "cf-connecting-ip": "10.19.13.1" } });
   t.after(() => gm.socket.close());
   await gm.until((s) => s.campaign.name === "Admin Table");
   const hero = await gm.send({ type: "character.create", name: "Hero" });
@@ -3985,14 +3981,14 @@ const upload = (campaignId: string, body: Buffer, headers: Record<string, string
 
 test("a codex picture: the GM uploads it, a player sees it once the entry and its picture are shown (#199)", async (t) => {
   // Its own IP: the suite is near the per-IP connect limit.
-  const gmClerk = clerk("gm-pictures", "creator");
-  const gmAuth = bearer(gmClerk);
+  const gmToken = userToken("gm-pictures", "creator");
+  const gmAuth = bearer(gmToken);
   const { campaignId } = (await (await post("/campaigns", { name: "Pictures", tier: 2 }, gmAuth)).json()) as {
     campaignId: string;
   };
   const s = {
     campaignId,
-    ...connect({ auth: { campaignId, clerkToken: gmClerk }, headers: { "cf-connecting-ip": "10.19.9.1" } }),
+    ...connect({ auth: { campaignId, sessionToken: gmToken }, headers: { "cf-connecting-ip": "10.19.9.1" } }),
   };
   t.after(() => s.socket.close());
   await s.until((st) => st.campaign.name === "Pictures");
@@ -4018,7 +4014,7 @@ test("a codex picture: the GM uploads it, a player sees it once the entry and it
   const seen = async () => (await get(at(imageId), guest)).status;
 
   // Another campaign over REST only: the suite is near the socket connect rate limit.
-  const otherGm = bearer(clerk("gm-pictures-elsewhere", "creator"));
+  const otherGm = bearer(userToken("gm-pictures-elsewhere", "creator"));
   const other = (await (await post("/campaigns", { name: "Elsewhere", tier: 2 }, otherGm)).json()) as {
     campaignId: string;
   };
@@ -4100,14 +4096,14 @@ test("IMPORT ADVENTURE: an adventure from a file into a running campaign, reusin
   await id(save(src, "adventure", { title: "Not this one" }));
 
   // The browser sends one adventure; the api slices again, so the rest of the codex never comes in.
-  const file = await (await get(`/campaigns/${src.campaignId}/export`, bearer(src.gmClerk))).json();
+  const file = await (await get(`/campaigns/${src.campaignId}/export`, bearer(src.gmToken))).json();
   file.codex.adventures = file.codex.adventures.filter((a: { id: string }) => a.id === adv);
   const path = `/campaigns/${live.campaignId}/import-adventures`;
-  assert.equal((await post(path, { file }, bearer(clerk("stranger")))).status, 401);
+  assert.equal((await post(path, { file }, bearer(userToken("stranger")))).status, 401);
   const bad = structuredClone(file);
   bad.codex.adventures[0].beats[0].encounter = [{ threatId: "nope" }];
-  assert.equal((await post(path, { file: bad }, bearer(live.gmClerk))).status, 400);
-  const r = await post(path, { file }, bearer(live.gmClerk));
+  assert.equal((await post(path, { file: bad }, bearer(live.gmToken))).status, 400);
+  const r = await post(path, { file }, bearer(live.gmToken));
   assert.equal(r.status, 200);
   assert.deepEqual(await r.json(), {
     adventures: 1,
@@ -4193,11 +4189,11 @@ test("journal.undo: the GM undoes by the ack's entry, a later change blocks an o
   assert.equal((await get(`/campaigns/${gm.campaignId}/sessions/${sessionId}/recap-draft`, cookie)).status, 403);
   assert.equal((await get(`/campaigns/${gm.campaignId}/sessions/${sessionId}/recap-draft`)).status, 401);
   assert.equal(
-    (await get(`/campaigns/${gm.campaignId}/sessions/${sessionId}/recap-draft`, bearer(gm.gmClerk))).status,
+    (await get(`/campaigns/${gm.campaignId}/sessions/${sessionId}/recap-draft`, bearer(gm.gmToken))).status,
     404,
   );
   assert.equal(
-    (await get(`/campaigns/${gm.campaignId}/journal`, bearer(gm.gmClerk))).status,
+    (await get(`/campaigns/${gm.campaignId}/journal`, bearer(gm.gmToken))).status,
     404,
     "no REST history list",
   );
@@ -4519,7 +4515,11 @@ test("an NPC's stats from an Archetype (issue #356)", async (t) => {
 
   // Fielded like a bestiary NPC: the snapshot is the derived block.
   assert.ok((await gm.send({ type: "encounter.start" })).ok);
-  const fielded = await gm.send({ type: "combatant.addThreat", threatId: "archetype-sister-hospitaller", npcId: saved.id });
+  const fielded = await gm.send({
+    type: "combatant.addThreat",
+    threatId: "archetype-sister-hospitaller",
+    npcId: saved.id,
+  });
   assert.ok(fielded.ok && fielded.id, JSON.stringify(fielded));
   const c = threatOf(await gm.until((s) => !!threatOf(s)))!;
   assert.equal(c.stats?.id, "archetype-sister-hospitaller");

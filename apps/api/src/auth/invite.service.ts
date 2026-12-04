@@ -24,6 +24,12 @@ async function findInvite(conn: Db, code: string) {
 const isLive = (row: typeof invite.$inferSelect) =>
   !row.revokedAt && row.expiresAt > new Date() && (row.maxUses === null || row.uses < row.maxUses);
 
+// Whether a code names a live invite: a sign-in started from one may make a new user (sign-in.service.ts).
+export const inviteIsLive = async (conn: Db, code: string) => {
+  const row = await findInvite(conn, code);
+  return !!row && isLive(row);
+};
+
 // A live invite by its code.
 async function liveInvite(conn: Db, code: string) {
   const row = await findInvite(conn, code);
@@ -53,7 +59,7 @@ async function openCharacters(conn: Db, campaignId: string) {
 
 // A sheet for someone who holds an invite but no seat yet: no objectives, no book prose (see InvitePreview). Ability and
 // Talent text stays for a signed-in visitor, who may read the same text in the creation catalogue already (seatless
-// /api/creation needs a signed-in Clerk user, CLAUDE.md); a guest gets the names and cites only.
+// /api/creation needs a signed-in user, CLAUDE.md); a guest gets the names and cites only.
 const previewSheet = (c: Character, signedIn: boolean): Character => {
   const bare = (list: Character["stats"]["talents"]) => (signedIn ? list : list.map((r) => ({ ...r, text: "" })));
   // A fitted upgrade's notes are its rules text (withUpgrades, Core p.227), so they need a seat too — on the suit as

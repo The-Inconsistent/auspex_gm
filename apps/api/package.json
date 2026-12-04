@@ -16,6 +16,7 @@
     "@nestjs/platform-express": "^12.1.0",
     "@nestjs/platform-socket.io": "^12.1.0",
     "@nestjs/websockets": "^12.1.0",
+    "@the-inconsistent/inconsisid": "0.2.0",
     "@wg/auth": "workspace:*",
     "@wg/data": "workspace:*",
     "@wg/shared": "workspace:*",

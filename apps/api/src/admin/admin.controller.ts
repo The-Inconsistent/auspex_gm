@@ -23,7 +23,7 @@ import { adminAction, listCampaigns, listEvents, listUsers, removeSeats } from "
 const Id = z.uuid();
 const UserId = z.string().min(1).max(100);
 
-// The admin page's reads and housekeeping (docs/backend.md, "Admin"). Every route is for a Clerk admin only; the
+// The admin page's reads and housekeeping (docs/backend.md, "Admin"). Every route is for an admin only; the
 // rate limit is main.ts's, shared with the library.
 @Controller("admin")
 export class AdminController {
