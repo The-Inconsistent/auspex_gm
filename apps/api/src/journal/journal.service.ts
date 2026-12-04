@@ -25,6 +25,12 @@ const UNJOURNALED = new Set([
   "codex_image", // uploaded over REST, and its bytea is too heavy to copy into every row image
   "journal_entry",
   "journal_change",
+  // signing in (session.schema.ts): no uuid id, outside any campaign, and token hashes don't belong in row images
+  "oidc_tx",
+  "identity_link",
+  "pending_identity",
+  "api_session",
+  "logout_jti",
 ]);
 
 // Runs at every start, after the migrations: (re)creates the functions and puts the `zz_journal` trigger on every

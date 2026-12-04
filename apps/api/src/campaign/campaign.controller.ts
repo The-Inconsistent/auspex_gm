@@ -49,7 +49,7 @@ import {
 } from "./campaign.service.ts";
 
 const Join = z.object({ token: z.string().min(1).max(200) });
-// Scripts (admin key) name the Clerk user who will GM the new campaign.
+// Scripts (admin key) name the user (app_user id) who will GM the new campaign.
 const AdminCreate = CreateGame.extend({ ownerUserId: z.string().min(1).max(100).optional() });
 const CampaignId = z.uuid();
 const InviteCode = z.string().min(1).max(200);
@@ -92,7 +92,7 @@ const PLACES = [...places.values()].map(placeSummary); // in file order, parents
 export class CampaignController {
   constructor(@Inject(TableGateway) private readonly table: TableGateway) {}
 
-  // Creators (Clerk `publicMetadata.role = "creator"`) start games in the lobby; scripts use the admin key.
+  // Creators (app_user.role) start games in the lobby; scripts use the admin key.
   @Post("campaigns")
   async create(@Headers("x-admin-key") key: string | undefined, @Req() req: Request, @Body() body: unknown) {
     if (isAdmin(key)) {
@@ -204,7 +204,7 @@ export class CampaignController {
     return lobby(user);
   }
 
-  // Who the caller is at this table: a member (Clerk) or a guest (QR cookie).
+  // Who the caller is at this table: a member (signed in) or a guest (QR cookie).
   @Get("campaigns/:id/me")
   async me(@Param("id") id: string, @Req() req: Request) {
     const ctx = await resolveCtx({ campaignId: parse(CampaignId, id), headers: headersOf(req) });

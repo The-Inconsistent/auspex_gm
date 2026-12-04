@@ -3,10 +3,9 @@ import { createHash } from "node:crypto";
 import { NestFactory } from "@nestjs/core";
 import { z } from "zod";
 import express, { type NextFunction, type Request, type Response } from "express";
-import { SESSION_COOKIE, bearerOf, verifySession } from "@wg/auth/api";
 import { IMAGE_MIMES, IMPORT_MAX_BYTES } from "@wg/shared";
 import { AppModule } from "./app.module.ts";
-import { readCookie, resolveCtx } from "./auth/auth.service.ts";
+import { resolveCtx, sessionTokenOf, signedInUser } from "./auth/auth.service.ts";
 import { runMigrations } from "./core/db.ts";
 import { clientIp, limiter } from "./core/rate-limit.ts";
 import { installJournal } from "./journal/journal.service.ts";
@@ -17,10 +16,10 @@ const app = await NestFactory.create(AppModule);
 app.setGlobalPrefix("api");
 app.enableShutdownHooks();
 
-// The unauthenticated door: guest QR joins, the guest lookup and invites. 60/min leaves room for a whole table of
+// The unauthenticated door: guest QR joins, the guest lookup, invites and signing in. 60/min leaves room for a whole table of
 // phones behind one NAT.
 const allowDoor = limiter({ max: 60, windowMs: 60_000 });
-app.use(["/api/join", "/api/guest", "/api/invites"], (req: Request, res: Response, next: NextFunction) => {
+app.use(["/api/join", "/api/guest", "/api/invites", "/api/auth"], (req: Request, res: Response, next: NextFunction) => {
   if (allowDoor(clientIp(req.headers, req.socket.remoteAddress))) return next();
   res.status(429).json({ message: "Too many requests. Wait a minute." });
 });
@@ -28,12 +27,10 @@ app.use(["/api/join", "/api/guest", "/api/invites"], (req: Request, res: Respons
 // The character library (issue #14): signed in, and the builder autosaves, so it gets its own window, per caller rather
 // than per IP. A whole table building together sits behind one NAT, and one shared bucket would cut their autosaves off;
 // each has their own session. Callers with no session (all of these answer 401) fall back to the IP.
-// ponytail: the session token rotates about every 60s, so a determined caller gets a fresh bucket; key it by the Clerk
-// user id once the middleware can see one without a DB write
 const IMPORT_ADVENTURES = "/api/campaigns/:id/import-adventures";
 const allowLibrary = limiter({ max: 120, windowMs: 60_000 });
 const libraryKey = (req: Request) => {
-  const session = bearerOf(req.headers.authorization) ?? readCookie(req.headers.cookie, SESSION_COOKIE);
+  const session = sessionTokenOf(req.headers);
   return session
     ? `s:${createHash("sha256").update(session).digest("base64url")}` // hashed: tokens don't belong in memory whole
     : `ip:${clientIp(req.headers, req.socket.remoteAddress)}`;
@@ -71,9 +68,7 @@ app.use("/api/campaigns/:id/sessions", (req: Request, res: Response, next: NextF
 // pictures, under the 100 MB a campaign may hold: past that, EXPORT WITHOUT PICTURES; upload them separately if it bites.
 const importJson = express.json({ limit: IMPORT_MAX_BYTES });
 app.use("/api/campaigns/import", async (req: Request, res: Response, next: NextFunction) => {
-  const user = await verifySession(
-    bearerOf(req.headers.authorization) ?? readCookie(req.headers.cookie, SESSION_COOKIE),
-  );
+  const user = await signedInUser(req.headers);
   if (!user) return res.status(401).json({ message: "Unauthorized" });
   if (!user.creator) return res.status(403).json({ message: "Only creators can start a game" });
   importJson(req, res, next);

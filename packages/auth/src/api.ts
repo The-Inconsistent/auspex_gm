@@ -1,22 +1,23 @@
-// eslint-disable-next-line @typescript-eslint/triple-slash-reference -- type.d.ts is a global Clerk augmentation, not a module
-/// <reference path="../type.d.ts" />
-import { verifyToken } from "@clerk/backend";
+// Signing in through InconsisID (issue #361). The api runs the OIDC flow itself and issues its own opaque session
+// token in SESSION_COOKIE; server-side Next forwards it as a Bearer header. The api looks the token up in its
+// api_session table (apps/api/src/auth/auth.service.ts), so nothing here needs a network call or a provider SDK.
 
-// Clerk session tokens (JWTs). The browser keeps one in the `__session` cookie; server-side Next sends it as a Bearer
-// header. The custom claims (../type.d.ts) carry the user's name and app role, so the api needs no network call.
-
-export const SESSION_COOKIE = "__session";
+// `__Host-`: Secure, Path=/, no Domain, so a sibling subdomain can't set them. Browsers keep Secure cookies on
+// http://localhost, so dev works there (and only there) over plain http.
+export const SESSION_COOKIE = "__Host-wg_session";
+// The handle of a sign-in in flight, between POST /api/auth/login and the callback.
+export const OIDC_TX_COOKIE = "__Host-wg_oidc_tx";
 
 // An admin is also a creator.
 export type AuthUser = { userId: string; name: string; creator: boolean; admin: boolean };
 
 type TestRole = "creator" | "member" | "admin";
 
-// Test-only tokens `test.<secret>.<userId>.<creator|member|admin>` let the smoke test act as signed-in users without a
-// Clerk instance. Never in production.
-const TEST_SECRET = process.env.CLERK_TEST_SECRET;
+// Test-only tokens `test.<secret>.<userId>.<creator|member|admin>` let the smoke test act as signed-in users without an
+// identity provider. Never in production.
+const TEST_SECRET = process.env.AUTH_TEST_SECRET;
 if (TEST_SECRET && process.env.NODE_ENV === "production")
-  throw new Error("CLERK_TEST_SECRET must not be set in production");
+  throw new Error("AUTH_TEST_SECRET must not be set in production");
 
 export const testSessionToken = ({
   secret,
@@ -28,42 +29,15 @@ export const testSessionToken = ({
   role?: TestRole;
 }) => `test.${secret}.${userId}.${role}`;
 
-// Browser origins allowed to present a token (the `azp` claim): the web app's address(es), comma separated.
-const authorizedParties = process.env.WEB_ORIGIN?.split(",")
-  .map((o) => o.trim())
-  .filter(Boolean);
-
-// CLERK_JWT_KEY as its bare base64 body. Env editors mangle a multi-line PEM (Dockhand turned its newlines into spaces),
-// and Clerk strips only newlines, so a stray space breaks the key and every token fails as "signed out". Clerk accepts
-// the bare body: it strips the header and footer itself when they're present.
-export const pemBody = (pem: string | undefined) =>
-  pem?.replace(/-----(BEGIN|END) PUBLIC KEY-----|\s+/g, "") || undefined;
-const jwtKey = pemBody(process.env.CLERK_JWT_KEY);
-
-export async function verifySession(token: string | undefined): Promise<AuthUser | null> {
-  if (!token) return null;
-  if (TEST_SECRET && token.startsWith("test.")) {
-    const [, secret, userId, role] = token.split(".");
-    return secret === TEST_SECRET && userId
-      ? { userId, name: userId, creator: role === "creator" || role === "admin", admin: role === "admin" }
-      : null;
-  }
-  try {
-    const claims = await verifyToken(token, { jwtKey, secretKey: process.env.CLERK_SECRET_KEY, authorizedParties });
-    const { metadata, name, username } = claims;
-    const displayName = [name, username].find((v): v is string => typeof v === "string" && v.trim() !== "") ?? "Player";
-    const role = metadata?.role;
-    return {
-      userId: claims.sub,
-      name: displayName,
-      creator: role === "creator" || role === "admin",
-      admin: role === "admin",
-    };
-  } catch {
-    return null; // expired, forged, or from another origin: treated as signed out
-  }
+// The user a test token names: null for anything else, and always null without AUTH_TEST_SECRET.
+export function testUser(token: string | undefined): AuthUser | null {
+  if (!TEST_SECRET || !token?.startsWith("test.")) return null;
+  const [, secret, userId, role] = token.split(".");
+  return secret === TEST_SECRET && userId
+    ? { userId, name: userId, creator: role === "creator" || role === "admin", admin: role === "admin" }
+    : null;
 }
 
-// The session token on a request: `Authorization: Bearer …` (server-side Next), else the `__session` cookie (browser).
+// The session token on a request: `Authorization: Bearer …` (server-side Next), else the session cookie (browser).
 export const bearerOf = (authorization: string | undefined) =>
   authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : undefined;

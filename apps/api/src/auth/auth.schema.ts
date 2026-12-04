@@ -17,8 +17,10 @@ export const accessToken = pgTable("access_token", {
   createdAt: createdAt(),
 });
 
-// Clerk users we've seen, keyed by the Clerk user id; the name and role are refreshed from the session token on each
-// sign-in. The role is a display copy for the admin page (Clerk stays the source), null for an ordinary user.
+// Signed-in users. The id is the user's own (a Clerk `user_…` id for an account from before issue #361, a uuid since);
+// identity_link (session.schema.ts) ties an InconsisID account to it. The name is refreshed at each sign-in. The role
+// (creator, admin) was copied from Clerk and stays as it is until InconsisID grants roles per app (InconsisID#58); null
+// for an ordinary user.
 export const appUser = pgTable("app_user", {
   id: text().primaryKey(),
   name: text().notNull(),
