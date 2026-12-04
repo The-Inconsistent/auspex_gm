@@ -12,21 +12,21 @@ Setup, day-to-day commands, testing and the gotchas that have already bitten. Fo
 | [Aspire](https://aspire.dev) CLI | Optional. A dashboard with per-resource logs and traces, and health-gated startup ([Aspire](#aspire)) |
 | TypeScript **5.9** | Pinned. TS 7 breaks the Next and Nest toolchains |
 | poppler (`pdftotext`, `pdftoppm`) | Only needed to transcribe from the books ([data.md](data.md)) |
-| A [Clerk](https://clerk.com) application | Sign-in. The free Hobby plan is enough ([Clerk](#clerk)) |
+| An InconsisID dev server | Sign-in. Optional: without it only guests and test tokens work ([Sign-in](#sign-in)) |
 
 ## First run
 
 ```bash
 bun install
-cp apps/api/.env.example apps/api/.env      # then set ADMIN_KEY and the Clerk keys
-cp apps/web/.env.example apps/web/.env.local  # then set the Clerk keys
+cp apps/api/.env.example apps/api/.env      # then set ADMIN_KEY (and the IDP_* vars for sign-in)
+cp apps/web/.env.example apps/web/.env.local  # optional: only DEV_ORIGINS / NEXT_PUBLIC_DEV_HOST for the LAN
 bun run dev                                 # everything, via Turborepo (below)
 # or one piece at a time:
 bun run dev:db                              # Postgres on 127.0.0.1:5434, waits until healthy
 bun run dev:api                             # :4000, bun --watch; runs migrations on startup
 bun run dev:web                             # :3000, proxies /api and /socket.io to :4000
 
-cd apps/api && bun run seed <pack> --owner user_2abc…   # your Clerk user id; prints /c/<campaignId>
+cd apps/api && bun run seed <pack> --owner <your app_user id>   # see Sign-in; prints /c/<campaignId>
 ```
 
 Or sign in at `http://localhost:3000` as a creator and start one with **CREATE NEW CAMPAIGN** in the lobby.
@@ -51,11 +51,11 @@ It orchestrates the same three things `bun run dev` does:
 | Resource | How |
 | --- | --- |
 | `postgres` | Its own container, `17-alpine`, host port 5434, user/password/db all `wg` — matching `docker-compose.yml`, so `apps/api/.env` and drizzle-kit keep working. The volume is **separate from compose's**, so the two hold different data |
-| `api` | `bun run dev` in `apps/api`, port 4000. Only `DATABASE_URL` is injected, from `db.uriExpression()` (`postgresql://…`); everything else still comes from `apps/api/.env` — `CLERK_SECRET_KEY`, `CLERK_JWT_KEY`, `WEB_ORIGIN`, `ADMIN_KEY`. Delete that file and sign-in silently fails. Waits for Postgres |
-| `web` | `next dev` in `apps/web`, port 3000, unproxied so it binds every interface (phones at the table reach it by LAN address). Waits for the api. Still needs Clerk keys in `.env.local` ([Clerk](#clerk)) |
+| `api` | `bun run dev` in `apps/api`, port 4000. Only `DATABASE_URL` is injected, from `db.uriExpression()` (`postgresql://…`); everything else still comes from `apps/api/.env` — the `IDP_*` vars, `WEB_ORIGIN`, `ADMIN_KEY`. Delete that file and sign-in silently stays off. Waits for Postgres |
+| `web` | `next dev` in `apps/web`, port 3000, unproxied so it binds every interface (phones at the table reach it by LAN address). Waits for the api. Sign-in needs nothing in `.env.local`: the api runs it ([Sign-in](#sign-in)) |
 
-Ports are pinned deliberately: 4000 and 3000 are what Next's rewrites, `WEB_ORIGIN` and Clerk's `authorizedParties`
-assume. Both JS resources set `withBun({ install: false })` — an installer running inside `apps/*` hangs, because
+Ports are pinned deliberately: 4000 and 3000 are what Next's rewrites, `WEB_ORIGIN` and the registered sign-in
+callback assume. Both JS resources set `withBun({ install: false })` — an installer running inside `apps/*` hangs, because
 `workspace:*` deps only resolve from a root `bun install`.
 
 **Stop the compose Postgres first.** It holds the same port 5434 with the same credentials, and `bun run dev` leaves
@@ -68,38 +68,55 @@ docker compose stop postgres
 
 **Podman** needs `DOTNET_ASPIRE_CONTAINER_RUNTIME=podman`, since Aspire defaults to Docker.
 
-## Clerk
+## Sign-in
 
-Accounts come from Clerk. Guests with a QR token don't need one, but the GM does. One-time setup:
+Accounts come from InconsisID, the organisation's own OpenID Connect provider (`https://auth.inconsistable.app` in
+production; repo `The-Inconsistent/InconsisID`, contract in its `docs/client-contract.md`). Guests with a QR token don't
+need an account, but the GM does. The api is the OIDC client (`apps/api/src/auth/`), through the private SDK
+`@the-inconsistent/inconsisid`; the web app only posts to `/api/auth/login`. After sign-in the api issues its own session
+cookie, `__Host-wg_session`.
 
-1. Create a Clerk application on the free **Hobby** plan, and enable the sign-in methods you want.
-   Under **User & authentication → Access mode**, pick **Invite-only**. This is load-bearing: `/api/creation` and
-   `/api/rules` serve book content to any signed-in user (`docs/backend.md` §3.1), so an Open instance would hand the
-   catalogue to anyone who registers. Invited users still sign up at `/sign-up`, from their invitation link.
-2. In the Dashboard, under **Sessions → Customize session token**, add these claims. The api reads the name and the
-   creator role from the session token, so it never calls Clerk (`packages/auth/src/api.ts`):
+**Without `IDP_SIGN_IN`, sign-in is off.** The api still starts, guests on a QR token still play, and test tokens work
+(below). That is all most work needs. To sign in for real:
 
-   ```json
-   { "metadata": "{{user.public_metadata}}", "name": "{{user.full_name}}", "username": "{{user.username}}" }
-   ```
+1. **Installing needs a token.** The SDK is on GitHub Packages (root `.npmrc`), so `bun install` wants a token with
+   `read:packages`: `NODE_AUTH_TOKEN=$(gh auth token) bun install`.
+2. **Run an InconsisID dev server**, from its own repo: `bun run dev:db`, `bun run keys:dev`, `bun run dev`
+   (http://localhost:4100).
+3. **Make a client key pair** with jose (the SDK README, "Secrets"). The api holds the *private* ES256 JWK in a file;
+   keep it out of the repo.
+4. **Register a dev client** there with the public JWK: `bun run admin apps add auspex-dev '<json>'`, with redirect
+   `http://localhost:3000/api/auth/callback`.
+5. **Set the api's vars** in `apps/api/.env` (`.env.example` has them): `IDP_SIGN_IN=1`, `IDP_DEV_HTTP=1` (plain http, only
+   accepted for localhost, never in production), `IDP_ISSUER=http://localhost:4100`, `IDP_CLIENT_ID=auspex-dev`,
+   `IDP_REDIRECT_URI`, and `IDP_CLIENT_JWK_FILE` pointing at the private key.
 
-3. Invite yourself under **Users → Invite** and sign up from the link (or **Create user**), then under **Users →**
-   your user, set **public metadata** to `{ "role": "creator" }`. Only
-   creators see CREATE NEW CAMPAIGN in the lobby. There's no in-app way to grant it; set it by hand for each GM. `{ "role": "admin" }` makes an admin: a creator
-   who also reaches `/admin` (users, games, archive and delete) and acts as GM at every game. Several are fine.
-4. Copy the keys from **API keys**:
+Signing in is **invite-only** on our side, and this is load-bearing: InconsisID has open sign-up, and `/api/creation` and
+`/api/rules` serve book content to any signed-in user (`docs/backend.md` §3.1). An account nobody has let in gets no
+session: it waits in `pending_identity`, and the lobby says so (`/?signin=pending`). Someone gets in by signing in from a
+live invite (`/invite/<code>`), or an admin lets them in on `/admin` (USERS › WAITING TO BE LET IN).
 
-   | File | Vars |
-   | --- | --- |
-   | `apps/web/.env.local` | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` |
-   | `apps/api/.env` | `CLERK_SECRET_KEY`, `CLERK_JWT_KEY` (the PEM public key, for verifying sessions without a network call) |
+**Your own first account** has no admin to let it in, so do it in SQL (`docker compose exec postgres psql -U wg wg`).
+Sign in once, then:
 
-5. Your Clerk user id (`user_…`, under **Users**) is what `seed --owner` takes.
+```sql
+insert into app_user (id, name, role) values (gen_random_uuid()::text, 'Me', 'admin') returning id;
+insert into identity_link (iss, sub, user_id) select iss, sub, '<that id>' from pending_identity where name = '<your InconsisID name>';
+delete from pending_identity where name = '<your InconsisID name>';
+```
 
-Without the web keys, every page answers 500 with "Missing publishableKey".
+`app_user.id` is what `seed --owner` takes. Roles are not read from InconsisID: it gives every account `creator`, so
+Auspex ignores that until it grants roles per app (InconsisID#58). `app_user.role` (`creator` lets someone start games in
+the lobby, `admin` also reaches `/admin` and acts as GM at every game) is set by hand, as above. Old accounts keep their
+Clerk-era `user_…` ids.
 
-`CLERK_TEST_SECRET` in `apps/api/.env` is **dev/test only**: it lets the smoke test act as signed-in users with fake
-tokens (`test.<secret>.<userId>.<creator|member|admin>`), and the api refuses to start with it when `NODE_ENV=production`.
+**Signing out elsewhere:** InconsisID tells the api through a back-channel call (`POST /api/auth/backchannel-logout`),
+which can't reach localhost. To test it, run `bun run logout-token <client> <sub> <sid>` in the InconsisID repo and POST
+the token by hand.
+
+`AUTH_TEST_SECRET` in `apps/api/.env` is **dev/test only**: it lets the smoke test act as signed-in users with fake
+tokens (`test.<secret>.<userId>.<creator|member|admin>`, over the socket as `auth: { sessionToken }`), and the api
+refuses to start with it when `NODE_ENV=production`. It needs no InconsisID.
 
 ## Environment
 
@@ -109,22 +126,24 @@ tokens (`test.<secret>.<userId>.<creator|member|admin>`), and the api refuses to
 | --- | --- | --- |
 | `DATABASE_URL` | Postgres connection | `postgres://wg:wg@localhost:5434/wg` |
 | `ADMIN_KEY` | Scripts only: `POST /api/campaigns` (`x-admin-key`, with `ownerUserId`) and an admin socket (`auth: { adminKey, campaignId }`). Used by `seed` and the smoke test | anything private |
-| `WEB_ORIGIN` | The web origins, comma separated: Socket.IO CORS, Clerk's `authorizedParties`, and the host `seed` prints (the first entry) | `http://localhost:3000` |
-| `CLERK_SECRET_KEY` | Clerk backend key | from the Clerk Dashboard |
-| `CLERK_JWT_KEY` | Clerk's PEM public key: verifies session tokens locally | from the Clerk Dashboard |
-| `CLERK_TEST_SECRET` | **Dev/test only.** Lets the smoke test sign in as fake Clerk users. The api refuses to start with it when `NODE_ENV=production` | any string, in dev |
+| `WEB_ORIGIN` | The web origins, comma separated: Socket.IO CORS and the host `seed` prints (the first entry). The sign-in POST is checked against the origin of `IDP_REDIRECT_URI` instead | `http://localhost:3000` |
+| `IDP_SIGN_IN` | Turns sign-in on. Unset: guests and test tokens only ([Sign-in](#sign-in)) | `1`, with a dev server |
+| `IDP_ISSUER`, `IDP_CLIENT_ID`, `IDP_REDIRECT_URI` | The InconsisID server, this app's client id there, and its callback | `http://localhost:4100`, `auspex-dev`, `http://localhost:3000/api/auth/callback` |
+| `IDP_CLIENT_JWK_FILE` | Path to the client's private ES256 JWK | a file outside the repo |
+| `IDP_DEV_HTTP` | **Dev only.** Allows plain http for localhost. Never in production | `1` |
+| `AUTH_TEST_SECRET` | **Dev/test only.** Lets the smoke test sign in as fake users. The api refuses to start with it when `NODE_ENV=production` | any string, in dev |
 | `COOKIE_SECURE` | `true` behind HTTPS. Keep it `false` on plain http, or the browser drops the cookie | `false` |
 | `PORT` | api port | `4000` |
 
-`apps/web/.env.local` holds `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` (see `apps/web/.env.example`).
-Optional: `API_ORIGIN` is where Next reaches the api server-side, for the rewrites and the server-side reads
+`apps/web/.env.local` needs nothing for sign-in (see `apps/web/.env.example`). Optional: `API_ORIGIN` is where Next reaches the api server-side, for the rewrites and the server-side reads
 (`app/server-api.ts`). The default is `http://localhost:4000`.
 
 **Playing over the LAN:** open the web app at the machine's LAN address (`http://192.168.x.y:3000`). Two settings are
 needed, one per app:
 
 - `WEB_ORIGIN` in `apps/api/.env`, next to localhost (`http://localhost:3000,http://192.168.x.y:3000`), then restart
-  the api. Otherwise the api rejects the Clerk session (wrong `azp`) and the socket's CORS check.
+  the api. Otherwise the api refuses the sign-in form post (it checks the origin) and the socket's CORS check. The IdP redirect still
+  goes to `IDP_REDIRECT_URI`, so sign in at the address that registered, or register a second client for the LAN.
 - `NEXT_PUBLIC_DEV_HOST` in `apps/web/.env.local` (`192.168.x.y`, one host, no scheme or port) if the GM works at
   localhost: the QR codes and invite links on PARTY are built for the *phone*, and `http://localhost:3000/...` is
   unscannable because the phone resolves localhost to itself. `shareOrigin` (`apps/web/lib/share-origin`) swaps the
@@ -150,12 +169,12 @@ Run these from the repo root unless noted.
 | `bun run typecheck` | `tsc` for shared, api and web. Must pass before a commit |
 | `bun run test` | Unit tests (`bun test packages apps/web`): rules functions, command parser, libs |
 | `bun run validate` | Every threat and pack against its schema, plus bestiary progress |
-| `bun run test:smoke` | End-to-end GM, player, guest and invite sessions over Socket.IO. Needs `dev:db`, and `dev:api` running with `CLERK_TEST_SECRET` set |
+| `bun run test:smoke` | End-to-end GM, player, guest and invite sessions over Socket.IO. Needs `dev:db`, and `dev:api` running with `AUTH_TEST_SECRET` set |
 | `bun run dev` | The whole stack: Turborepo runs the root `dev:db` task (Postgres, waits until healthy), then every workspace's `dev` in parallel (api and web). Ctrl-C stops the api and web; Postgres keeps running |
 | `bun run build` | `turbo run build`: today that's the web production build. Catches what `tsc` doesn't, such as Server/Client boundaries |
 | `aspire run` | The whole stack with a dashboard, as an alternative to `bun run dev` ([Aspire](#aspire)). Ctrl-C stops everything, Postgres included |
 | `bun run aspire:build` | `tsc` for the AppHost. `aspire:dev` is the same in watch mode — neither one runs the stack |
-| `cd apps/api && bun run seed <pack> --owner <clerk user id>` | New campaign from `packages/data/packs/<pack>`, with that user as GM. Prints `/c/<campaignId>` |
+| `cd apps/api && bun run seed <pack> --owner <app_user id>` | New campaign from `packages/data/packs/<pack>`, with that user as GM. Prints `/c/<campaignId>` |
 | `cd apps/api && bun run db:generate` | Migration from the `src/**/*.schema.ts` files |
 
 ## Database and migrations
@@ -205,15 +224,16 @@ the local diff when there's no PR.
 | Socket connects then 308s, or `/socket.io/` 404s in dev | Next strips the trailing slash. `next.config` needs `skipTrailingSlashRedirect: true` **and** the explicit `/socket.io/` rewrite |
 | `EADDRINUSE :4000` or changes not showing | A stale api process. `lsof -nP -iTCP:4000 -sTCP:LISTEN`, then kill it |
 | Postgres port clash | 5432 and 5433 are taken on the main dev machine, hence 5434 |
-| Login works on localhost but not the LAN | `COOKIE_SECURE=true` on plain http, or the LAN address missing from `WEB_ORIGIN` |
-| Every page is a 500 "Missing publishableKey" | No Clerk keys in `apps/web/.env.local` ([Clerk](#clerk)) |
-| Signed in, but no CREATE NEW CAMPAIGN in the lobby | Your Clerk user has no `{ "role": "creator" }` public metadata, or the session-token claims are missing `metadata` ([Clerk](#clerk)) |
-| Sign-in fails, or a signed-in player can't reload or reconnect, when the venue's internet is down | Clerk needs internet: for sign-in, and to refresh the session token about every 60 s. Guests on a QR token depend only on the api, so hand out GUEST QRs if the connection is unreliable |
-| Smoke test fails with 401s on every signed-in call | The api isn't running with `CLERK_TEST_SECRET`, or the test sees a different value |
+| Sign-in works on localhost but not the LAN | By design: the session cookie is `__Host-` (Secure), which browsers keep over plain http only on localhost, and the login POST must come from `IDP_REDIRECT_URI`'s origin. Phones on the LAN join as guests; a guest QR that fails there is `COOKIE_SECURE=true` on plain http, or the LAN address missing from `WEB_ORIGIN` |
+| SIGN IN fails straight away | `IDP_SIGN_IN` isn't set in `apps/api/.env` (or the file is gone), so sign-in is off ([Sign-in](#sign-in)) |
+| Signing in lands on "not invited yet" (`/?signin=pending`) | Intended: the account isn't linked to a user. Sign in from an invite, or link it on `/admin` ([Sign-in](#sign-in)) |
+| Signed in, but no CREATE NEW CAMPAIGN in the lobby | `app_user.role` isn't `creator` or `admin`. It's set by hand, not read from InconsisID ([Sign-in](#sign-in)) |
+| Sign-in fails, or a signed-in player can't reload or reconnect, when the venue's internet is down | InconsisID needs internet, for the sign-in itself (and the account page). An open session needs only the api, which checks its own session, but a new sign-in can't finish. Guests on a QR token depend only on the api, so hand out GUEST QRs if the connection is unreliable |
+| Smoke test fails with 401s on every signed-in call | The api isn't running with `AUTH_TEST_SECRET`, or the test sees a different value |
 | Player page stuck on "NO SIGNAL · RECONNECTING" | The api is down. The client retries a DB refusal every 3 s and reloads on `unauthorized` |
 | `enum` doesn't compile | Intended: `erasableSyntaxOnly` is on. Use a `z.enum` in shared, or an `as const` object |
 | Upgrading TypeScript breaks everything | Stay on 5.9 |
-| A lost invite or guest QR | Codes are stored as hashes only, so they can't be shown again. Make a new one on PARTY (and REVOKE the old one if it may have leaked). A GM's access is their Clerk account, so there's no GM link to lose |
+| A lost invite or guest QR | Codes are stored as hashes only, so they can't be shown again. Make a new one on PARTY (and REVOKE the old one if it may have leaked). A GM's access is their account, so there's no GM link to lose |
 | The printed `/c/<id>` link opens on this machine but not on the tablet | It uses the first `WEB_ORIGIN` entry, `localhost`. Swap the host for the LAN address, or put the LAN address first |
 | A QR code or invite link on PARTY won't open on a phone | The GM's browser is at localhost, so the code carries it and the phone resolves it to itself. Open the table at the LAN address, or set `NEXT_PUBLIC_DEV_HOST` (`apps/web/.env.local`) to this machine's LAN address |
 | Read tool refuses a book PDF | Over 100 MB. Render the page with `pdftoppm` ([data.md](data.md)) |

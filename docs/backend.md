@@ -6,7 +6,7 @@ For the client side of the socket see [frontend.md](frontend.md). For the rules 
 locally in [development.md](development.md). Code style is binding: `.claude/backend-code-style.md`.
 
 NestJS 12 on Bun, run from source (`bun --watch src/main.ts`) with no build step. Drizzle ORM on Postgres 17. One
-Socket.IO gateway carries every mutation; REST exists only for setup, login, the lobby, invites
+Socket.IO gateway carries every mutation; REST exists only for setup, sign-in, the lobby, invites
 and the bestiary.
 
 ---
@@ -16,11 +16,11 @@ and the bestiary.
 `src/main.ts`:
 
 1. `runMigrations()` (`core/db.ts`) applies `apps/api/drizzle/` before Nest starts. A failed migration stops the process.
-2. `NestFactory.create(AppModule)`. `AppModule` wires two controllers (`CampaignController`, `LibraryController`) and one
-   provider (`TableGateway`). There's no DI beyond that: feature code is plain functions that take a `tx`.
+2. `NestFactory.create(AppModule)`. `AppModule` wires five controllers (`AdminController`, `CampaignController`, `JournalController`,
+   `LibraryController`, `SignInController`) and one provider (`TableGateway`). There's no DI beyond that: feature code is plain functions that take a `tx`.
 3. Global prefix `api`, so REST lives under `/api/*`. Socket.IO keeps its default path `/socket.io/`.
 4. Two in-process rate limiters (`core/rate-limit.ts`, fixed windows): 60/min **per IP** on the unauthenticated door
-   (`/api/join`, `/api/guest`, `/api/invites`), and 120/min **per caller** on the library routes (`/api/library`,
+   (`/api/join`, `/api/guest`, `/api/invites`, `/api/auth`), and 120/min **per caller** on the library routes (`/api/library`,
    `/api/creation`, `/api/rules`, `/api/frameworks`, `/api/campaigns/import`, `/api/campaigns/:id/import-adventures`), keyed by a hash of their session token and falling back to the IP when there is
    none — a whole table building together sits behind one NAT, and the builder autosaves, so one shared bucket would cut
    them off. Over either, a `429`. Picture uploads (`POST /api/campaigns/:id/images`) get a third window, 20/min per
@@ -30,15 +30,15 @@ and the bestiary.
 `@wg/data` loads and zod-parses every threat JSON at import time, so a malformed file fails at startup ([data.md](data.md)).
 
 REST has no CORS enabled: browsers reach it same-origin through the Next rewrites (dev and prod). The gateway sets
-`cors: { origin: <WEB_ORIGIN split on commas> ?? false, credentials: true }`, the same list Clerk verification uses for
-`authorizedParties` (§10).
+`cors: { origin: <WEB_ORIGIN split on commas> ?? false, credentials: true }`, the list that decides which origins may open
+a socket.
 
 ## 2. Module map
 
 | Folder | Owns | Key exports |
 |---|---|---|
 | `core/` | DB client, error type, SQL helpers | `db.ts`: `db`, `Tx`, `Db` (either), `runMigrations`. `errors.ts`: `ActionError`, `fail(msg): never`. `sql.ts`: `bump` (clamped delta), column builders `conditions`, `createdAt`, `body` |
-| `auth/` | Clerk users, seats, invites, guest tokens and the cookie | Clerk itself is in `@wg/auth/api` (`packages/auth/src/api.ts`): `SESSION_COOKIE` (`"__session"`), `AuthUser`, `verifySession`, `bearerOf`, `testSessionToken`. `auth.schema.ts`: `accessToken`, `appUser`, `membership`, `invite`. `auth.service.ts`: `COOKIE` (`"wg_token"`), `Ctx`, `hash`, `newSecret`, `issueToken`, `resolveGuest`, `readCookie`, `signedInUser`, `resolveCtx`. `invite.service.ts`: `previewInvite`, `acceptInvite`. `access.actions.ts`: `AccessAction`, `applyAccessAction` |
+| `auth/` | Signing in through InconsisID, users, seats, invites, guest tokens and the cookies | The shared bits are in `@wg/auth/api` (`packages/auth/src/api.ts`, no dependencies): `SESSION_COOKIE` (`"__Host-wg_session"`), `OIDC_TX_COOKIE`, `AuthUser`, `bearerOf`, `testSessionToken`, `testUser`. `auth.schema.ts`: `accessToken`, `appUser`, `membership`, `invite`. `session.schema.ts`: `oidcTx`, `identityLink`, `pendingIdentity`, `apiSession`, `logoutJti`. `auth.service.ts`: `COOKIE` (`"wg_token"`), `Ctx`, `hash`, `newSecret`, `issueToken`, `resolveGuest`, `readCookie`, `sessionTokenOf`, `signedInUser`, `resolveCtx`. `sign-in.rules.ts`: `loadSignInConfig`, `safeReturnTo`, `inviteCodeOf`, `idpAccountUrl`. `sign-in.service.ts`: `signInFlows` (start, finish, logout, receiveLogout), `linkIdentity`, `issueSession`, `endSessionByToken`. `sign-in.controller.ts`: `SignInController` (§3.4). `invite.service.ts`: `previewInvite`, `acceptInvite`. `access.actions.ts`: `AccessAction`, `applyAccessAction` |
 | `campaign/` | Campaign row, pools, sessions; the table's REST | `campaign.controller.ts`: `CampaignController`. `campaign.service.ts`: `isAdmin`, `createCampaign`, `lobby`, `listThreats`. `campaign.actions.ts`: `CampaignAction`, `applyCampaignAction`, `campaignTier`. `campaign.schema.ts`: `campaign`, `session`, `owned()` |
 | `character/` | Characters and guest tokens; the creation catalogue every builder resolves against | `character.actions.ts`: `CharacterAction`, `applyCharacterAction`, `ownCharacter`. `character.schema.ts`: `character`. `creation.service.ts`: `buildCatalogue`, `creationPayload`, `buildRefusal` (why a resolved build can't be saved, in the words both `character.build` and the library use) |
 | `library/` | Characters a signed-in user owns outside any campaign, and their REST (issue #14) | `library.controller.ts`: `LibraryController`. `library.service.ts`: `listLibrary`, `readLibrary`, `createLibraryCharacter`, `saveLibraryCharacter`, `deleteLibraryCharacter`. `library.schema.ts`: `libraryCharacter` |
@@ -47,7 +47,7 @@ REST has no CORS enabled: browsers reach it same-origin through the Next rewrite
 | `test-call/` | The Test the GM calls at the table, and the results the phones report (rules-flow §11.143–147, issue #191) | `test-call.actions.ts`: `TestCallAction`, `applyTestCallAction`. `test-call.clear.ts`: `clearTestCall`. `test-call.schema.ts`: `testCall` (one row per campaign) |
 | `whisper/` | The GM's private lines to Agents and their short replies, for one session (rules-flow §11.164) | `whisper.actions.ts`: `WhisperAction`, `applyWhisperAction`. `whisper.clear.ts`: `clearWhispers`. `whisper.schema.ts`: `whisper` |
 | `codex/` | Factions, adventures, beats, locations, NPCs, handouts, items | `codex.actions.ts`: `CodexAction`, `applyCodexAction`. `codex.schema.ts`: the seven tables |
-| `admin/` | The admin page's reads and housekeeping (§3.2) | `admin.controller.ts`: `AdminController`. `admin.service.ts`: `listUsers`, `listCampaigns`, `listEvents`, `adminAction`, `removeSeats`. `admin.schema.ts`: `adminEvent` |
+| `admin/` | The admin page's reads and housekeeping (§3.2) | `admin.controller.ts`: `AdminController`. `admin.service.ts`: `listUsers`, `listPending`, `linkPending`, `listCampaigns`, `listEvents`, `adminAction`, `removeSeats`. `admin.schema.ts`: `adminEvent` |
 | `journal/` | The action journal: every change as an entry with row images, GM undo, the history list (a socket event) and recap draft (§3.3) | `journal.service.ts`: `installJournal`, `journaled`, `journalNames`, `entryLabels`, `listJournal`, `sessionRecapDraft`. `journal.actions.ts`: `applyJournalAction`. `journal.controller.ts`: `JournalController`. `journal.schema.ts`: `journalEntry`, `journalChange` |
 | `table/` | The socket | `table.gateway.ts`: `TableGateway` (`run`: one action with its kicks and broadcast, for the socket and the admin route). `table.dispatch.ts`: `applyAction`, `touches`, `kicks` (and private `authorize`). `table.state.ts`: `loadState`, `loadCodex` |
 
@@ -56,9 +56,9 @@ Rules:
 - `*.actions.ts` and `*.service.ts` import no Nest symbols. Transports (controller, gateway) parse, resolve `Ctx` and call them.
 - Each feature owns its tables in `<feature>.schema.ts`. `drizzle.config.ts` globs `src/**/*.schema.ts`, and `core/db.ts`
   spreads every schema module into the client.
-- `Ctx = { campaignId, role, characterId, userId, admin }` comes from a Clerk membership, a guest token, the admin key or
-  a Clerk admin without a seat, and is the only source of campaign scope. `userId` is the Clerk user; it's null for guests
-  and the admin key. `admin` is true only for a Clerk admin acting as GM without a seat (§10).
+- `Ctx = { campaignId, role, characterId, userId, admin }` comes from a signed-in member's seat, a guest token, the admin key or
+  an admin without a seat, and is the only source of campaign scope. `userId` is the `app_user` id; it's null for guests
+  and the admin key. `admin` is true only for an admin acting as GM without a seat (§10).
 
 ## 3. REST endpoints
 
@@ -66,27 +66,28 @@ In `campaign/campaign.controller.ts` (a table's) and `library/library.controller
 table). Bodies and path params are zod-parsed by the local `parse()`, and a failure is a `400` with `z.prettifyError`
 text.
 
-- **Clerk** means a Clerk session token: `Authorization: Bearer …` (server-side Next) or the `__session` cookie (the
-  browser, through the rewrites), verified by `signedInUser()` (§10). An invalid or missing one counts as signed out.
+- **Signed in** means the api's own session token: `Authorization: Bearer …` (server-side Next) or the
+  `__Host-wg_session` cookie (the browser, through the rewrites), looked up by `signedInUser()` (§10). An unknown,
+  expired or missing one counts as signed out.
 - **Seat** means `resolveCtx({ campaignId, headers })`: a signed-in member of that campaign first, else a `wg_token`
   guest cookie for that same campaign. No seat is a `401`.
 - `refusing()` turns an `ActionError` from the invite service into a `400` with its message.
 
 | Method, path | Auth | Body | Success | Errors |
 |---|---|---|---|---|
-| `POST /api/campaigns` | `x-admin-key` equal to `ADMIN_KEY` (constant-time, `isAdmin`), else Clerk with the creator role | `{ name: string 1–100, tier: 1–5 }` plus, optional, NEW CAMPAIGN's `framework`, `frameworkBonus`, `patron`, `kind` and `limits` (`CreateGame`, the same `CampaignSetup` limits as `campaign.update`), plus `ownerUserId` with the admin key | `201 { campaignId }`. The creator, or `ownerUserId`, is seated as GM | `401` not signed in. `403 "Only creators can start a game"`. `400` bad body |
-| `GET /api/lobby` | Clerk | none | `200 Lobby` (`packages/shared/src/access.ts`): `canCreate`, `admin`, `mine`, `running` (sessions open under 18 h), `archived` (the caller's archived games, kept out of the other two), `characters` (the caller's library, §3.1). A card's `nextSessionAt` is set on members' cards only (issue #197), null on a stranger's | `401` |
+| `POST /api/campaigns` | `x-admin-key` equal to `ADMIN_KEY` (constant-time, `isAdmin`), else signed in with the creator role | `{ name: string 1–100, tier: 1–5 }` plus, optional, NEW CAMPAIGN's `framework`, `frameworkBonus`, `patron`, `kind` and `limits` (`CreateGame`, the same `CampaignSetup` limits as `campaign.update`), plus `ownerUserId` with the admin key | `201 { campaignId }`. The creator, or `ownerUserId`, is seated as GM | `401` not signed in. `403 "Only creators can start a game"`. `400` bad body |
+| `GET /api/lobby` | Signed in | none | `200 Lobby` (`packages/shared/src/access.ts`): `canCreate`, `admin`, `mine`, `running` (sessions open under 18 h), `archived` (the caller's archived games, kept out of the other two), `characters` (the caller's library, §3.1). A card's `nextSessionAt` is set on members' cards only (issue #197), null on a stranger's | `401` |
 | `GET /api/campaigns/:id/me` | Seat | none | `200` `Ctx` (`Me` in `packages/shared/src/state.ts`) | `400` bad id. `401` |
 | `GET /api/campaigns/:id/threats` | Seat, GM only | none | `200 Threat[]`, the whole bestiary | `400` bad id. `401` no seat. `403` player |
 | `GET /api/campaigns/:id/wargear` | Seat, GM only | none | `200 Wargear[]`, the whole catalogue | `400` bad id. `401` no seat. `403` player |
 | `GET /api/campaigns/:id/scene-presets` | Seat, GM only | none | `200 ScenePresets`: `{ skillDns, tables, pools, hazards, spaceHulk, loot, relics }`, the sample DNs per Skill (Core pp.122–126), the books' event tables (#39), Ruin and Glory lists (#40), hazard tables for places (#49), the Space Hulk Generator (#50), loot tables and the Holy Relic creator (#51) | `400` bad id. `401` no seat. `403` player |
-| `GET /api/frameworks` | Clerk with the creator role | none | `200 FrameworkCatalogue` from the official books, for NEW CAMPAIGN's PREMISE before the campaign exists | `401`. `403` not a creator |
+| `GET /api/frameworks` | Signed in with the creator role | none | `200 FrameworkCatalogue` from the official books, for NEW CAMPAIGN's PREMISE before the campaign exists | `401`. `403` not a creator |
 | `GET /api/campaigns/:id/frameworks` | Seat, GM only | none | `200 FrameworkCatalogue`: `{ patrons, frameworks }`, the printed patrons and Frameworks for SETUP's picker (#45), without the homebrew books unless the campaign allows them | `400` bad id. `401` no seat. `403` player |
 | `GET /api/campaigns/:id/faction-presets` | Seat, GM only | none | `200 FactionPresets`: `{ keywords, presets }`, the Keywords CODEX › FACTIONS suggests (keyword records, then the ones sub-factions fill in, each name once, with glossary `text`) and the printed factions for ADD FROM BOOK (#46), without the homebrew books unless the campaign allows them | `400` bad id. `401` no seat. `403` player |
 | `GET /api/campaigns/:id/npc-presets` | Seat, GM only | none | `200 NpcPreset[]`: the printed NPCs for CODEX › NPCS' ADD FROM BOOK (#47), the creation catalogue's patrons (cite only) and then `npc-presets/*.json`, a transcribed NPC replacing the patron of the same id; without the homebrew books unless the campaign allows them | `400` bad id. `401` no seat. `403` player |
 | `GET /api/campaigns/:id/places` | Seat, GM only | none | `200 PlaceSummary[]`: the books' places for CODEX › LOCATIONS' ADD FROM BOOK (#50), in file order with parents first: `id`, `name`, `parentId`, `source`, `page`, no printed text | `400` bad id. `401` no seat. `403` player |
 | `GET /api/campaigns/:id/flavour` | Seat, GM only | none | `200 FlavourTable[]`: the creation catalogue's name lists and the Eye Colour, Hair Colour and Features tables (Core pp.27–33) for CODEX › NPCS' ROLL NAME and ROLL LOOK (#48); without the homebrew books unless the campaign allows them | `400` bad id. `401` no seat. `403` player |
-| `POST /api/campaigns/import` | Clerk with the creator role | `{ file: CampaignExport, fresh?: boolean }` (`packages/shared/src/export.ts`), up to 100 MB (its pictures ride in it as base64), parsed only once the session is a verified creator's | `201 { campaignId, droppedPictures }`: a new campaign, the caller as GM, and how many of the file's pictures were left out (unreadable, or past the caps; a picture never refuses a file). `fresh` runs `freshStart` first | `401`. `403` not a creator. `400` bad file, unknown threat id, a repeated id, a place nested inside itself, a handout audience naming an Agent not in the file, an item with an unknown `wargearId`, two holders, or a holder once given |
+| `POST /api/campaigns/import` | Signed in with the creator role | `{ file: CampaignExport, fresh?: boolean }` (`packages/shared/src/export.ts`), up to 100 MB (its pictures ride in it as base64), parsed only once the session is a verified creator's | `201 { campaignId, droppedPictures }`: a new campaign, the caller as GM, and how many of the file's pictures were left out (unreadable, or past the caps; a picture never refuses a file). `fresh` runs `freshStart` first | `401`. `403` not a creator. `400` bad file, unknown threat id, a repeated id, a place nested inside itself, a handout audience naming an Agent not in the file, an item with an unknown `wargearId`, two holders, or a holder once given |
 | `POST /api/campaigns/:id/import-adventures` | Seat, GM only, checked before the body is parsed | `{ file: CampaignExport }`, up to 100 MB: the browser sends `sliceAdventures` of the picked adventures | `200 { adventures, scenes, reused, droppedPictures }`. IMPORT ADVENTURE on STORY: the api slices the file again by all its adventures, runs `freshStart` (prep: planned, hidden), and writes it through `writeFile` (the IMPORT GAME writer) in the table's queue (`TableGateway.mutate`, codex rebroadcast). An NPC, place, faction, handout or item named like one the campaign has (case-insensitive) is that entry, left as it is; a custom threat by its slug likewise. A handout's audience keeps the Agents matched by name | `401` no seat. `403` not the GM. `400` as IMPORT GAME |
 | `GET /api/campaigns/:id/export` | Seat, GM only (an admin without a seat counts) | `?pictures=0` leaves the pictures out (EXPORT WITHOUT PICTURES) | `200 CampaignExport` as an attachment (`<name>.auspex.json`), with every picture as base64 | `400` bad id. `401` no seat. `403` player |
 | `POST /api/campaigns/:id/images` | Seat, GM only | raw `image/webp` or `image/jpeg` bytes, at most 1 MB (issue #199; the browser shrinks first) | `200 { id }`: a stored picture, for `codex.save` to put on an NPC, place or handout as `imageId` | `400` bad id, bytes that aren't the type they claim, or over a cap (200 pictures, 100 MB per campaign). `401` no seat. `403` player. `413` over 1 MB |
@@ -94,17 +95,17 @@ text.
 | `GET /api/campaigns/:id/next.ics` | Seat, any role | none | `200 text/calendar` as an attachment (`next-session.ics`): one VEVENT built by `toIcs` (`packages/shared/src/calendar.ts`, RFC 5545): UTC `DTSTART`, `DTEND` 3 h later (the app keeps no length), `SUMMARY` `<name> · Session <n>` (the number START SESSION will give), `LOCATION` the place, `UID` `<campaignId>-<epoch s>@auspex` (a moved date is a new event). Issue #197; per-seat and cheap, so no rate limit of its own | `400` bad id. `401` no seat. `404` no date set |
 | `GET /api/campaigns/:id/rules` | Seat, any role | none | `200 RuleEntry[]`, the rules reference | `400` bad id. `401` no seat |
 | `GET /api/campaigns/:id/creation` | Seat, any role | none | `200 CreationPayload`: the creation catalogue and the Wargear catalogue, without the homebrew books unless `campaign.homebrew`. Built and gzipped once per setting (about 220 KB, 440 KB with homebrew); `ETag` for a `304` | `400` bad id. `401` no seat |
-| `GET /api/creation?homebrew=0\|1` | Clerk | none | `200 CreationPayload`, the same body and `ETag` as the campaign route, but the caller picks the books, because no campaign decides for them — so an account with no seat can read the homebrew books that a seated player at an official-only table can't | `401` |
-| `GET /api/rules` | Clerk | none | `200 RuleEntry[]`, for the library builder's rule links | `401` |
-| `GET /api/library` | Clerk | none | `200 LibraryCharacter[]`, the caller's own, newest first | `401` |
-| `POST /api/library` | Clerk | `{ name?, homebrew? }` (`NewLibraryCharacter`) | `201 LibraryCharacter`, an empty row for the builder to autosave into | `400` at `LIBRARY_CAP` (20). `401` |
-| `GET /api/library/:id` | Clerk, owner | none | `200 LibraryEntry`: the card plus `build`, `draft` and `detail` | `401`. `404` not the caller's |
-| `PUT /api/library/:id` | Clerk, owner | `LibrarySave`: `name?`, `homebrew?`, `detail?`, `build?` (null drops it), `draft?` | `200 LibraryCharacter` | `400` with the build's refusal. `401`. `404` |
-| `DELETE /api/library/:id` | Clerk, owner | none | `200 { ok: true }` | `401`. `404` |
+| `GET /api/creation?homebrew=0\|1` | Signed in | none | `200 CreationPayload`, the same body and `ETag` as the campaign route, but the caller picks the books, because no campaign decides for them — so an account with no seat can read the homebrew books that a seated player at an official-only table can't | `401` |
+| `GET /api/rules` | Signed in | none | `200 RuleEntry[]`, for the library builder's rule links | `401` |
+| `GET /api/library` | Signed in | none | `200 LibraryCharacter[]`, the caller's own, newest first | `401` |
+| `POST /api/library` | Signed in | `{ name?, homebrew? }` (`NewLibraryCharacter`) | `201 LibraryCharacter`, an empty row for the builder to autosave into | `400` at `LIBRARY_CAP` (20). `401` |
+| `GET /api/library/:id` | Signed in, owner | none | `200 LibraryEntry`: the card plus `build`, `draft` and `detail` | `401`. `404` not the caller's |
+| `PUT /api/library/:id` | Signed in, owner | `LibrarySave`: `name?`, `homebrew?`, `detail?`, `build?` (null drops it), `draft?` | `200 LibraryCharacter` | `400` with the build's refusal. `401`. `404` |
+| `DELETE /api/library/:id` | Signed in, owner | none | `200 { ok: true }` | `401`. `404` |
 | `POST /api/join` | the guest token in the body | `{ token: string 1–200 }` | `200` `Ctx`, and `Set-Cookie: wg_token` (flags in §10). The web uses `campaignId` to open the table | `400` bad body. `401 "Invalid or revoked link"` |
 | `GET /api/guest` | `wg_token` cookie | none | `200` `Ctx` of the guest's table, so a returning guest lands back at it | `401` |
-| `GET /api/invites/:code` | none; Clerk if present | none | `200 InvitePreview`: campaign name and Tier, `mode`, the invited character or the open ones as read-only `Character` sheets (objectives blanked, Ability and Talent text stripped: the preview needs no account, and book prose needs a seat or an account, §3.1), `allowGuests`, `signedIn`, `member` | `400` expired, revoked or used up |
-| `POST /api/invites/:code/accept` | Clerk, or none with `asGuest` | `AcceptInvite`: `characterId?`, `newCharacterName?`, `asGuest` | `200 { campaignId }`. A guest also gets `Set-Cookie: wg_token` | `400` with the refusal (see §10) |
+| `GET /api/invites/:code` | none; signed in if present | none | `200 InvitePreview`: campaign name and Tier, `mode`, the invited character or the open ones as read-only `Character` sheets (objectives blanked, Ability and Talent text stripped: the preview needs no account, and book prose needs a seat or an account, §3.1), `allowGuests`, `signedIn`, `member` | `400` expired, revoked or used up |
+| `POST /api/invites/:code/accept` | Signed in, or none with `asGuest` | `AcceptInvite`: `characterId?`, `newCharacterName?`, `asGuest` | `200 { campaignId }`. A guest also gets `Set-Cookie: wg_token` | `400` with the refusal (see §10) |
 
 ### 3.1 The character library: REST outside the action path (issue #14)
 
@@ -121,9 +122,9 @@ What still holds:
   no GM to tick them; they come back on the campaign's REVIEW after the import (`docs/rules-flow.md` §11.59).
 - **Scope.** A row that isn't the caller's is a `404`, never a `403`: a `403` would tell them the id exists.
 - **Book text needs an account.** `/api/creation` and `/api/rules` serve book content without a seat, so the account is
-  the gate (`/api/frameworks` also needs the creator role), and it holds because Clerk's Access mode is Invite-only (`docs/development.md` §Clerk, `CLAUDE.md`,
-  Copyright). If sign-up ever opens, these need a role check —
-  marked `// ponytail:` on the controller.
+  the gate (`/api/frameworks` also needs the creator role), and it holds because the api makes a user only from an invite or an admin's say-so (`linkIdentity`, §10), even
+  though InconsisID's own sign-up is open (`docs/development.md` §Sign-in, `CLAUDE.md`, Copyright). If that ever
+  opens, these need a role check — marked `// ponytail:` on the controller.
 - **Bounded.** `LIBRARY_CAP` (20, `packages/shared/src/library.ts`) per account, and exactly: counting and inserting is a
   check-then-act, and REST doesn't run in the gateway's queue, so `createLibraryCharacter` locks the owner's `app_user`
   row (`select … for update`) for the transaction. Without it, concurrent posts all read the same count and all insert.
@@ -190,13 +191,15 @@ as no picture rather than refusing the edit (`hasImage`): a picture never blocks
 
 ### 3.2 Admin REST (`admin/`)
 
-Every route is for a Clerk admin (`403 "Admins only"`, `401` signed out), under `/api/admin`, rate limited 120/min per
+Every route is for an admin (`403 "Admins only"`, `401` signed out), under `/api/admin`, rate limited 120/min per
 caller like the library. Shapes: `packages/shared/src/admin.ts`.
 
 | Route | Body | Returns |
 |---|---|---|
-| `GET /api/admin/users` | none | `AdminUser[]` by name: `{ id, name, role: "creator" \| "admin" \| null, lastSeenAt, seats: { campaignId, campaignName, role }[] }` |
+| `GET /api/admin/users` | none | `AdminUser[]` by name: `{ id, name, role: "creator" \| "admin" \| null, linked, lastSeenAt, seats: { campaignId, campaignName, role }[] }` |
 | `DELETE /api/admin/users/:id/seats` | none | `200 RemovedSeats` (`{ removed, failed: { campaignName, error }[] }`): one `member.remove` per seat through `TableGateway.run` (kicks, rebroadcast, log), each its own transaction, so a refusal at one game leaves the rest done and is listed in `failed`. `400` for the caller's own id |
+| `GET /api/admin/pending` | none | `AdminPending[]`, most recently seen first: the InconsisID accounts that signed in without an invite and aren't linked to a user, `{ iss, sub, name, createdAt, lastSeenAt }` (§3.4) |
+| `POST /api/admin/pending/link` | `LinkPending`: `{ iss, sub, userId \| null }` | `200 ActionResult`: the account stops waiting and is linked to the old user `userId` (they keep their seats and library), or to a new user when it is null. A refusal is `{ ok: false, error }`: no such user, that user already has an InconsisID account, or the sign-in isn't waiting any more. Logged in `admin_event` as `identity.link` or `identity.allow`. `400` bad body |
 | `GET /api/admin/campaigns` | none | `AdminCampaign[]`, newest activity first: `{ id, name, tier, gms, players, session: { number, startedAt } \| null, archivedAt, lastActivity }` |
 | `POST /api/admin/campaigns/:id/action` | an `ActionInput` of `session.abandon`, `session.delete`, `member.seat`, `member.remove`, `campaign.archive`, `campaign.unarchive` or `campaign.delete` (`ADMIN_ACTIONS`) | `200 ActionResult` (a refusal is `{ ok: false, error }`, as on the socket). `400` bad body or another action, `404` no such game |
 | `GET /api/admin/events` | none | the latest 50 `AdminEvent` rows: `{ id, actorUserId, action, campaignId, campaignName, targetUserId, detail, createdAt }` |
@@ -232,7 +235,7 @@ How it works:
 - `installJournal()` runs at every start, after the migrations: it (re)creates `journal.sql`'s functions and puts the
   `zz_journal` trigger on every base table of the `public` schema (read from `information_schema`, so a table missing
   from Drizzle's schema object, like `test_call`, is covered) except `UNJOURNALED`. A journaled table without a uuid `id`
-  fails the start. `UNJOURNALED`: the access tables, `library_character`, `admin_event` (an audit log that must survive an
+  fails the start. `UNJOURNALED`: the access and sign-in tables, `library_character`, `admin_event` (an audit log that must survive an
   undo), `codex_image` (REST uploads, bytea too heavy to copy) and the two journal tables.
 - `journal_undo(entry)` (SQL) restores the entry's rows newest first, checking each against the current row. A conflict
   raises `journal_conflict:<table>:<row id>`; `journal.actions.ts` finds the earliest standing entry after the target, preferring one that wrote the same column, that
@@ -242,19 +245,48 @@ How it works:
 - Refused by `blocker()` before any SQL: a session end, a deleted Agent, and a created Agent with a seat, invite or guest
   QR since (rules-flow §11.183).
 
+### 3.4 Signing in (`auth/sign-in.controller.ts`, issue #361)
+
+Plain REST under `/api/auth`, outside the action path like the library: a session belongs to no campaign. The api is an
+OpenID Connect client of InconsisID (`https://auth.inconsistable.app`, contract `docs/client-contract.md` in its repo)
+through the private SDK `@the-inconsistent/inconsisid`, signing in with a `private_key_jwt` (ES256, the key in
+`IDP_CLIENT_JWK_FILE`). `loadSignInConfig` reads the `IDP_*` settings once at boot: without `IDP_SIGN_IN` sign-in is
+off (`account`, `login`, `callback` and `backchannel-logout` are a `404`) and guests still play; with it, a
+missing or unsafe value refuses to boot. The door's rate limit (§1) covers the whole prefix.
+
+| Route | Does |
+|---|---|
+| `GET /api/auth/me` | `200` the signed-in `AuthUser` (`{ userId, name, creator, admin }`), else `401`. The web's lobby and `/admin` ask it first |
+| `GET /api/auth/account` | `303` to InconsisID's account page (MANAGE ACCOUNT), which returns to the lobby |
+| `POST /api/auth/login` | A form POST (`returnTo`) whose `Origin` must be the web origin, else it lands on `/?signin=failed`. Stores a single-use `oidc_tx` row, keyed by the hash of a handle that rides in the `__Host-wg_oidc_tx` cookie, then `303` to the provider. `returnTo` is checked by `safeReturnTo` against a closed list (`/`, `/library`, `/admin`, `/c/new`, `/c/<uuid>`, `/invite/<code>`); anything else is `/` |
+| `GET /api/auth/callback` | The provider's redirect. Reads the `oidc_tx` row once (deleting it), runs the SDK's `finishSignIn`, takes the display name from the SDK's account API (the ID token has none), then `linkIdentity` and a fresh session in one transaction. Sets `__Host-wg_session` and `303`s to `returnTo`. An account with no link and no invite gets no session and lands on `/?signin=pending`; any refusal lands on `/?signin=failed` (the reason is only logged). A session the browser already held is ended, with its sockets |
+| `POST /api/auth/logout` | Ends the api session and kicks its sockets, clears the session cookie and the guest cookie (a guest seat left on the device would bounce the lobby back into that table), then `303` to the provider's logout confirmation (`/` if it can't be reached) |
+| `POST /api/auth/backchannel-logout` | The provider, server to server (the URL must be publicly reachable). The SDK verifies the logout token; a `jti` seen before is refused (`logout_jti`). A `sid` ends the sessions of that provider session, a token with only `sub` ends every session of the linked user; their sockets are kicked. `200`, or `400` when refused; never cached |
+
+- **Invite-only.** An unlinked account becomes a user only when its sign-in started from a live invite
+  (`returnTo` is `/invite/<code>`, `inviteCodeOf`): `linkIdentity` makes an `app_user` (uuid id) and an `identity_link`.
+  Otherwise it is written to `pending_identity` and waits for an admin (§3.2): InconsisID's sign-up is open, so reaching
+  the api proves nothing. Two first callbacks at once make one user: the link's primary key picks a winner and the
+  loser drops the user it made.
+- **Session.** `issueSession` stores `sha256(token)` of a `newSecret()` in `api_session` with the provider's `sid`
+  (`op_sid`); the token rides in `__Host-wg_session` (`httpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, 90 days).
+  A session lives 30 days idle and 90 days at most. Dead ones are pruned when a new one is made.
+- **Rows** (`session.schema.ts`, migration 0037, additive): `oidc_tx`, `identity_link (iss, sub) → app_user.id` (unique
+  per user and `iss`), `pending_identity`, `api_session`, `logout_jti`. All five are in `UNJOURNALED`.
+
 ## 4. Socket lifecycle (`table/table.gateway.ts`)
 
 ### Handshake: `afterInit` middleware
 
 Runs before the connection is accepted, so no event can arrive without a `Ctx`.
 
-`handshakeCtx` parses `io({ auth })` with the `Handshake` schema: `{ campaignId?, token?, clerkToken?, adminKey? }`.
+`handshakeCtx` parses `io({ auth })` with the `Handshake` schema: `{ campaignId?, token?, sessionToken?, adminKey? }`.
 
 | Caller | Sends | Resolves to |
 |---|---|---|
-| Browser | `{ campaignId }`; the Clerk `__session` or guest `wg_token` cookie rides on the handshake `Cookie` header | `resolveCtx`: the member's seat, else the guest cookie's seat at that campaign |
+| Browser | `{ campaignId }`; the `__Host-wg_session` or guest `wg_token` cookie rides on the handshake `Cookie` header | `resolveCtx`: the member's seat, else the guest cookie's seat at that campaign |
 | Script or test, as a guest | `token` (with or without `campaignId`) | `resolveGuest(token)`, which must match `campaignId` if one is sent |
-| Script or test, as a Clerk user | `clerkToken` plus `campaignId` | `resolveCtx` with it as a Bearer token |
+| Script or test, as a signed-in user | `sessionToken` plus `campaignId` | `resolveCtx` with it as a Bearer token |
 | Script (seed) | `adminKey` plus `campaignId` | GM with `userId: null`, if the key matches and the campaign exists |
 
 - A lookup throws (DB unreachable) → refused with `Error("unavailable")`. It's transient, and the web client retries.
@@ -453,7 +485,7 @@ Notes:
 ## 7. Database schema
 
 Postgres, `snake_case` columns (`casing: "snake_case"` in both `drizzle.config.ts` and the client). Ids are `uuid`,
-`defaultRandom()`, except `app_user.id`, which is the Clerk user id. Timestamps are `timestamptz`. The only unique
+`defaultRandom()`, except `app_user.id`, a `text`: an old user keeps the Clerk `user_…` id from before InconsisID, a new one gets a uuid. Timestamps are `timestamptz`. The only unique
 constraints beyond primary keys are `invite.code_hash` and `membership (campaign_id, user_id)`.
 Campaign-owned rows share `owned()` from `campaign.schema.ts` (`id`, `campaign_id` → campaign **cascade**, `created_at`).
 `campaign.delete` removes a campaign and the cascades take everything it owns.
@@ -463,7 +495,8 @@ Campaign-owned rows share `owned()` from `campaign.schema.ts` (`id`, `campaign_i
 | `campaign` (`campaign.schema.ts`) | The root. Party Glory and GM Ruin live here | `name`, `tier`, `glory`, `ruin`, `framework`, `patron`, `next_session_at` and `next_session_place` (issue #197), `archived_at` | none |
 | `session` (`campaign.schema.ts`) | Play sessions and recaps | `number`, `title` (the GM's name for it, `""` for none, issue #175), `started_at`, `ended_at` (null = in progress), `recap`, `notes` (the GM's own, issue #195), `xp` | campaign cascade |
 | `access_token` (`auth.schema.ts`) | Guest tokens | `token_hash` (PK, SHA-256 hex), `role` (always `player` now), `character_id`, `revoked_at` | campaign cascade. character cascade |
-| `app_user` (`auth.schema.ts`) | Clerk users seen by the api | `id` (Clerk user id), `name` and `role` (`creator`, `admin` or null; refreshed from the session token when they change, or once an hour with `last_seen_at`), `updated_at` | none |
+| `app_user` (`auth.schema.ts`) | Users who have signed in or been let in | `id` (a Clerk `user_…` id for an old user, else a uuid), `name` (refreshed from InconsisID at each sign-in) and `role` (`creator`, `admin` or null; copied from Clerk and set by nothing now, so a new user has none until InconsisID#58), `last_seen_at` (rewritten at most hourly), `updated_at` | none |
+| `identity_link`, `pending_identity`, `api_session`, `oidc_tx`, `logout_jti` (`session.schema.ts`) | Signing in through InconsisID (§3.4): which account is which user, accounts waiting for an admin, the api's own sessions, a sign-in in flight, logout tokens already acted on | `identity_link`: `iss`, `sub`, `user_id`. `pending_identity`: `iss`, `sub`, `name`, `last_seen_at`. `api_session`: `token_hash` (PK), `user_id`, `op_sid`, `last_seen_at`, `expires_at`. `oidc_tx`: `handle_hash` (PK), `transaction`, `return_to`. `logout_jti`: `jti`, `exp` | `identity_link` and `api_session`: app_user cascade |
 | `admin_event` (`admin.schema.ts`) | What an admin did at a table | `actor_user_id`, `action`, `campaign_id`, `campaign_name` (copied), `target_user_id`, `detail`, `created_at` | none, so the log survives the game or user it names |
 | `membership` (`auth.schema.ts`) | A signed-in user's seat at one table | `user_id`, `role`, `character_id` | campaign cascade. app_user cascade. character **set null** |
 | `invite` (`auth.schema.ts`) | Invite links | `code_hash`, `mode`, `character_id`, `allow_guests`, `expires_at`, `max_uses` (null = until it expires), `uses`, `revoked_at` | campaign cascade. character cascade |
@@ -552,26 +585,32 @@ Both take the viewer's `characterId`; the gateway emits one view per character. 
 Signed-in users hold a seat through `membership` (gm or player, plus a character). Guests hold a per-character player
 token in `access_token`. The admin key is for scripts only. There are no GM tokens: the GM is always a member.
 
-### Clerk (`@wg/auth/api`, `packages/auth/src/api.ts`)
+### Sessions (`auth.service.ts`, `@wg/auth/api`, `packages/auth/src/api.ts`)
 
-- **Verify:** `verifySession(token)` calls `@clerk/backend`'s `verifyToken` with `jwtKey: CLERK_JWT_KEY` (no network
-  call; `CLERK_SECRET_KEY` is the fallback) and `authorizedParties` from `WEB_ORIGIN`, split on commas. An expired,
-  forged or wrong-origin token returns null, which reads as signed out.
-- **Claims:** the name comes from `name`, else `username`, else `"Player"`. `creator` is `metadata.role` of `"creator"` or `"admin"` (an admin is also a creator), and `admin` is `"admin"`.
-  These are custom claims: the Clerk Dashboard's session-token template must include
-  `{ "metadata": "{{user.public_metadata}}", "name": "{{user.full_name}}", "username": "{{user.username}}" }`
-  ([development.md](development.md#clerk)). The creator role is set by hand in the user's public metadata. Both shapes
-  are typed once, as Clerk's global `UserPublicMetadata` (`role?: "creator" | "admin"`) and `CustomJwtSessionClaims`, in
-  `packages/auth/type.d.ts`.
-- **Where the token comes from:** `bearerOf(Authorization)` first, else the `__session` cookie. `signedInUser()` also
-  upserts `app_user` (name, role, `last_seen_at`) so member lists, the lobby and the admin page show current values; the write fires
-  only when the name or role changed or `last_seen_at` is over an hour old.
-- **Test tokens:** with `CLERK_TEST_SECRET` set, `test.<secret>.<userId>.<creator|member|admin>` is accepted without Clerk.
-  `testSessionToken({ secret, userId, role })` builds one. It's for the smoke test only, and the api refuses to start if it's set with `NODE_ENV=production`.
+How a person signs in is §3.4. Once they have, the api trusts only its own session:
+
+- **Where the token comes from:** `sessionTokenOf` takes `bearerOf(Authorization)` first (server-side Next forwards the
+  cookie as a Bearer), else the `__Host-wg_session` cookie. `@wg/auth/api` holds the cookie names, `AuthUser` and
+  `bearerOf`, and has no dependencies.
+- **Look-up:** `signedInUser()` joins `api_session` to `app_user` on `sha256(token)`, and accepts it before `expires_at`
+  and within 30 days of `last_seen_at`. No row, or a token that isn't shaped like a `newSecret()`, is signed out. There is
+  no network call. It rewrites the `last_seen_at` stamps (session and user) at most hourly, because the library builder
+  autosaves every couple of seconds.
+- **Claims:** there are none to read. The name is `app_user.name`, kept fresh at sign-in. `creator` is `app_user.role` of
+  `"creator"` or `"admin"` (an admin is also a creator), and `admin` is `"admin"`. InconsisID gives every account
+  `creator`, so the api doesn't take roles from it until InconsisID#58 lets an app grant its own: the role stays what it
+  was, copied from Clerk, and nothing edits it in the app.
+- **Ending:** logout and the back-channel logout delete `api_session` rows, and `TableGateway.endSessions(hashes)`
+  disconnects the sockets that remember those hashes. A sign-in from a browser that already holds a session ends the old
+  one first.
+- **Test tokens:** with `AUTH_TEST_SECRET` set, `test.<secret>.<userId>.<creator|member|admin>` is accepted with no
+  session behind it, and `signedInUser` makes its `app_user` row on the spot. `testSessionToken({ secret, userId, role })`
+  builds one. It's for the smoke test only, and the api refuses to start if it's set with `NODE_ENV=production`.
 
 ### Admins
 
-A Clerk user with `publicMetadata.role = "admin"` (set by hand, like `creator`; several are fine) is also a creator.
+A user whose `app_user.role` is `"admin"` (several are fine) is also a creator. Nothing in the app sets a role, so
+the admin is one that came across from Clerk, or is set in SQL.
 `resolveCtx` lets a membership win; with none, an admin gets `{ role: "gm", characterId: null, userId, admin: true }`
 at any game that exists, so every GM-only route and socket works for them without a seat, and PARTY never lists them.
 `Me` and `Lobby` carry `admin`. Nothing admin-only goes into `LiveState` or `Codex`.
@@ -615,7 +654,7 @@ It runs against a **running api**, not the DB. Run it from `apps/api` so Bun loa
 
 | Script | Does | Env | Output |
 |---|---|---|---|
-| `bun run seed <pack> --owner <clerk user id>` | `loadPack(pack)` (zod-parsed, [data.md](data.md)). `POST /api/campaigns` with the admin key and `ownerUserId`, which seats that Clerk user (Clerk Dashboard → Users) as GM. Connects a socket with `auth: { adminKey, campaignId }`, then sends normal actions in order: `campaign.update` (framework, patron), factions, locations (parent refs), NPCs (faction refs), handouts, items (place and NPC refs), adventures with their beats (location, NPC, handout and item refs), `character.create` per pack character. Pack `key`s map to returned ids | `ADMIN_KEY`, `API_URL` (else `http://localhost:$PORT`, PORT default 4000), `WEB_ORIGIN` (the first entry) for the link | A count summary and `<WEB_ORIGIN>/c/<campaignId>`. Without `--owner` it refuses to run. The first failed action throws with its error. No guest tokens or invites are issued |
+| `bun run seed <pack> --owner <user id>` | `loadPack(pack)` (zod-parsed, [data.md](data.md)). `POST /api/campaigns` with the admin key and `ownerUserId`, which seats that user (an `app_user.id`, from the `/admin` users list or the DB) as GM. Connects a socket with `auth: { adminKey, campaignId }`, then sends normal actions in order: `campaign.update` (framework, patron), factions, locations (parent refs), NPCs (faction refs), handouts, items (place and NPC refs), adventures with their beats (location, NPC, handout and item refs), `character.create` per pack character. Pack `key`s map to returned ids | `ADMIN_KEY`, `API_URL` (else `http://localhost:$PORT`, PORT default 4000), `WEB_ORIGIN` (the first entry) for the link | A count summary and `<WEB_ORIGIN>/c/<campaignId>`. Without `--owner` it refuses to run. The first failed action throws with its error. No guest tokens or invites are issued |
 
 Because seeding goes through the socket, it gets the same validation, scoping and broadcasts as live play.
 
@@ -624,15 +663,15 @@ Because seeding goes through the socket, it gets the same validation, scoping an
 `apps/api/test/smoke.test.ts`: end-to-end over HTTP and Socket.IO against a running api and Postgres (`node:test` run by
 `bun test`). Each run creates fresh campaigns ("Smoke", "Edge" and "Elsewhere" for the edge cases, "Invites", "Builder",
 "Import"…) and leaves them in the DB. Library rows outlive a run the way a campaign doesn't, so the library tests make a
-fresh Clerk user id per run instead.
+fresh user id per run instead.
 
-The api must run with `CLERK_TEST_SECRET` set (dev only), and the test must see the same value: it signs in as Clerk
+The api must run with `AUTH_TEST_SECRET` set (dev only), and the test must see the same value: it signs in as
 users with test tokens (`test.<secret>.<userId>.<creator|member|admin>`, §10), sent as `Bearer` headers and socket
-`clerkToken`s.
+`sessionToken`s. No InconsisID server is involved, so the sign-in flow itself (§3.4) isn't in the smoke test.
 
 ```bash
 bun run dev:db && bun run dev:api   # in another shell
-bun run test:smoke                  # needs ADMIN_KEY and CLERK_TEST_SECRET (from apps/api/.env); API_URL / PORT optional
+bun run test:smoke                  # needs ADMIN_KEY and AUTH_TEST_SECRET (from apps/api/.env); API_URL / PORT optional
 ```
 
 It covers:
@@ -745,10 +784,14 @@ Bun loads `apps/api/.env` automatically.
 |---|---|---|
 | `DATABASE_URL` | `postgres://wg:wg@localhost:5434/wg` | Postgres connection. Required: `core/db.ts` throws at import if it's unset. Port 5434 matches `docker-compose.yml` |
 | `ADMIN_KEY` | `change-me` | Script-only secret: `POST /api/campaigns` with `x-admin-key` (and `ownerUserId`), and a socket with `auth: { adminKey, campaignId }`. If unset, only creators can create campaigns. Read by the seed script and the smoke test |
-| `WEB_ORIGIN` | `http://localhost:3000` | Comma-separated web origins: list localhost and the LAN address. Socket.IO CORS origins (CORS is disabled if unset) and Clerk's `authorizedParties`. The seed script prints its first entry |
-| `CLERK_SECRET_KEY` | (Clerk Dashboard → API keys) | Clerk backend key, the fallback for verifying sessions |
-| `CLERK_JWT_KEY` | (Clerk Dashboard → API keys, PEM public key) | Verifies session tokens locally, with no network call |
-| `CLERK_TEST_SECRET` | empty | **Dev/test only.** Enables the smoke test's fake Clerk tokens. The api refuses to start with it when `NODE_ENV=production` |
+| `WEB_ORIGIN` | `http://localhost:3000` | Comma-separated web origins: list localhost and the LAN address. Socket.IO CORS origins (CORS is disabled if unset). The seed script prints its first entry |
+| `IDP_SIGN_IN` | empty | `1` turns on sign-in through InconsisID (§3.4). Without it only guests (and, in dev, test tokens) get in. With it, the four `IDP_*` below must be set or the api refuses to boot |
+| `IDP_ISSUER` | `http://localhost:4100` | The provider, `https://auth.inconsistable.app` in production |
+| `IDP_CLIENT_ID` | `auspex-dev` | This app's client id at the provider (`auspex` in production) |
+| `IDP_REDIRECT_URI` | `http://localhost:3000/api/auth/callback` | Must be `<web origin>/api/auth/callback`: its origin is the one `POST /api/auth/login` accepts, and the post-logout address is that origin's `/` |
+| `IDP_CLIENT_JWK_FILE` | (path) | A file holding the client's private ES256 JWK, for `private_key_jwt`. In production a Docker secret mounted at `/run/secrets/idp_client_jwk` |
+| `IDP_DEV_HTTP` | empty | `1` allows plain `http` for the issuer and redirect URI, on localhost only and never in production (`__Host-` cookies need https elsewhere) |
+| `AUTH_TEST_SECRET` | empty | **Dev/test only.** Enables the smoke test's fake session tokens. The api refuses to start with it when `NODE_ENV=production` |
 | `COOKIE_SECURE` | `false` | `"true"` adds `Secure` to the guest cookie. Set it behind HTTPS |
 | `PORT` | `4000` | Listen port (default 4000). The scripts and test use it to find the api when `API_URL` is unset |
 

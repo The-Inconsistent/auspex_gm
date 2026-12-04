@@ -35,27 +35,23 @@ You need [Bun](https://bun.sh) and Docker. Use Bun, not npm or pnpm.
 
 ```bash
 bun install
-cp apps/api/.env.example apps/api/.env      # set ADMIN_KEY to something private, and the Clerk keys
-cp apps/web/.env.example apps/web/.env.local  # the Clerk keys
+cp apps/api/.env.example apps/api/.env      # set ADMIN_KEY to something private, and the IDP_* sign-in settings
+cp apps/web/.env.example apps/web/.env.local  # only dev hosts; the web has no sign-in settings
 
 bun run dev                                 # the whole stack (Turborepo): Postgres, then API :4000 + web :3000
 ```
 
-Sign-in runs on [Clerk](https://clerk.com). Set it up once (details in
-[`docs/development.md`](docs/development.md#clerk)):
-
-1. Create a Clerk application on the free Hobby plan and enable the sign-in methods you want.
-2. Under **Sessions → Customize session token**, add the claims
-   `{ "metadata": "{{user.public_metadata}}", "name": "{{user.full_name}}", "username": "{{user.username}}" }`.
-3. Sign in once, then set your user's public metadata to `{ "role": "creator" }` so you can start games.
-4. Put `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` in `apps/web/.env.local`, and `CLERK_SECRET_KEY` and
-   `CLERK_JWT_KEY` in `apps/api/.env`. Without them the web app answers 500 with "Missing publishableKey".
+Sign-in runs on InconsisID, the organisation's own OpenID Connect provider, through its private SDK (installing needs a
+GitHub token with `read:packages`). The api is the client. To sign in while developing, run an InconsisID dev server,
+register a dev client and set the `IDP_*` values in `apps/api/.env` (steps in
+[`docs/development.md`](docs/development.md#sign-in)). Without `IDP_SIGN_IN` the api runs with guests and test tokens
+only, which is enough for the smoke test.
 
 Start a game from the lobby at `http://localhost:3000` (**NEW GAME**), or seed a content pack (none ships in the repo now) with yourself as GM:
 
 ```bash
 cd apps/api
-bun run seed <pack> --owner user_2abc…     # your Clerk user id (Dashboard → Users); prints /c/<campaignId>
+bun run seed <pack> --owner <user id>      # your user id (the app_user row); prints /c/<campaignId>
 ```
 
 Open the table on the tablet. On the **PARTY** tab, show the **ROOM QR**; players scan it, sign in or join as a guest,
@@ -64,12 +60,14 @@ and claim an agent. To play on phones over your LAN, add the address the phones 
 
 ## How access works
 
-People sign in with Clerk accounts. Players who don't want an account can join as guests.
+People sign in with an InconsisID account. Players who don't want an account can join as guests.
 
 - **Signed-in users** hold a seat at a table: GM, or player with a character. The GM is always a signed-in member, so
   a GM's access is their account; there are no GM links.
-- **Creators** (Clerk public metadata `role: "creator"`, set by hand in the Clerk Dashboard) can start games in the
-  lobby.
+- **Creators** (`app_user.role = "creator"`) can start games in the lobby. Nothing in the app sets a role yet; the
+  admin's roles came over from the old accounts.
+- **Invite-only.** A new account becomes a user only if it signed in from an invite. Otherwise it waits, and the admin
+  lets it in on `/admin`.
 - **Invites.** From **PARTY**, the GM shows a **ROOM QR** (a week; players claim an open agent or name a new one) or
   an **INVITE** link for one character (a week, single use). A lost invite isn't recovered: revoke it and make a new
   one.
@@ -78,7 +76,7 @@ People sign in with Clerk accounts. Players who don't want an account can join a
 - The database keeps only hashes of invite codes and guest tokens.
 - The lobby (`/`) lists your games and the games running now. A table lives at `/c/<campaignId>`, and your seat decides
   whether it shows the GM board or the player view ([why one app](docs/architecture.md#one-app-two-views)).
-- Clerk needs internet at the table (sign-in, and a session refresh about every minute). Guests only need the api.
+- Signing in needs internet at the table, to reach InconsisID. Guests only need the api.
 
 ## Commands
 
@@ -132,8 +130,8 @@ Live at **https://auspex.ydothien.work**, on the same VPS as the other projects,
 - Then hit **Pull & redeploy** on the `auspex-gm` stack in Dockhand (`docker-compose.prod.yml`). The VPS never builds.
 - Pangolin terminates TLS and forwards to web on host `:3004`. Next's rewrites proxy `/api` and `/socket.io` to the
   api, which uses its own `wg` database in the shared Postgres.
-- Secrets live only in the Dockhand stack env. The Clerk publishable key is a variable in the GitHub `prod`
-  environment.
+- Secrets live only in the Dockhand stack env, including the sign-in client's private key (`IDP_CLIENT_JWK`). The api
+  image build reads the private SDK with the workflow's `GITHUB_TOKEN`.
 
 The setup, checks and gotchas are in [`docs/deploy.md`](docs/deploy.md).
 
@@ -157,7 +155,7 @@ Built:
 - [x] party and session flow
 - [x] player sheet
 - [x] 369 threats (core rulebook, supplements and adventure books; vehicles wait for vehicle rules)
-- [x] production deploy (Docker images, Dockhand, Clerk production instance with Google sign-in)
+- [x] production deploy (Docker images, Dockhand, sign-in through InconsisID)
 
 Not built yet:
 

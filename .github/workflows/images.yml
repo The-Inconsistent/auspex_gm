@@ -8,8 +8,9 @@
 # The images carry copyrighted book text (packages/data), so they stay PRIVATE: this repo is private, and GHCR
 # packages pushed from it with GITHUB_TOKEN inherit that. Never make them public.
 #
-# One variable, in the `prod` environment: CLERK_PUBLISHABLE_KEY (the production pk_live_…). It is public by design, so
-# a variable, not a secret.
+# The api installs the private InconsisID SDK from GitHub Packages with this workflow's GITHUB_TOKEN, as a build secret.
+# That needs the package to grant this repo read access once: org packages → inconsisid → Package settings → Manage
+# Actions access → add auspex_gm (Read).
 name: Build images
 
 on:
@@ -26,7 +27,7 @@ on:
 
 permissions:
   contents: read
-  packages: write
+  packages: write # push the images; also reads the SDK
 
 concurrency:
   group: images
@@ -35,8 +36,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # CLERK_PUBLISHABLE_KEY is a variable of the `prod` environment, visible only to jobs that name it.
-    environment: prod
     strategy:
       matrix:
         app: [api, web]
@@ -60,8 +59,8 @@ jobs:
           provenance: false
           tags: ghcr.io/the-inconsistent/glory-gm-${{ matrix.app }}:latest
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          build-args: |
-            NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${{ vars.CLERK_PUBLISHABLE_KEY }}
+          secrets: |
+            node_auth_token=${{ secrets.GITHUB_TOKEN }}
 
       # Each :latest push leaves the previous image behind untagged. Private GHCR storage has a small free quota, so
       # keep only what's tagged.
