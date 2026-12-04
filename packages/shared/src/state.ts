@@ -14,13 +14,13 @@ export const Tier = z.number().int().min(1).max(5);
 export const Role = z.enum(["gm", "player", "screen"]);
 export type Role = z.infer<typeof Role>;
 
-// Who the caller is at one table (GET /api/campaigns/:id/me). userId is the Clerk user; null for a guest (QR token).
+// Who the caller is at one table (GET /api/campaigns/:id/me). userId is the signed-in user (app_user id); null for a guest (QR token).
 export const Me = z.object({
   campaignId: z.string(),
   role: Role,
   characterId: z.string().nullable(),
   userId: z.string().nullable(),
-  admin: z.boolean(), // a Clerk admin acting as GM without a seat (docs/architecture.md, "Access")
+  admin: z.boolean(), // an admin acting as GM without a seat (docs/architecture.md, "Access")
 });
 export type Me = z.infer<typeof Me>;
 

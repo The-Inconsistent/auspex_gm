@@ -23,6 +23,19 @@ export const safeReturnTo = (value: unknown): string =>
 export const inviteCodeOf = (returnTo: string): string | null =>
   /^\/invite\/([A-Za-z0-9_-]+)$/.exec(returnTo)?.[1] ?? null;
 
+// The provider's account page, themed for this client, sending the user back to the lobby (the provider accepts a
+// return_to only on an origin of the client's registered redirect URIs).
+export function idpAccountUrl({
+  issuer,
+  clientId,
+  webOrigin,
+}: Pick<SignInConfig, "issuer" | "clientId" | "webOrigin">) {
+  const url = new URL(`${issuer.replace(/\/$/, "")}/account`);
+  url.searchParams.set("client", clientId);
+  url.searchParams.set("return_to", `${webOrigin}/`);
+  return url.href;
+}
+
 export type SignInConfig = Omit<InconsisIdClientOptions, "privateJwk"> & {
   privateJwk: PrivateJwk;
   // The web origin the callback lands on; the login POST must come from it (its cookies are set for that origin).

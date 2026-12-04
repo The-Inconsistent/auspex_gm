@@ -3,7 +3,6 @@ import Link from "next/link";
 import { usePathname, useRouter, useSelectedLayoutSegment } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { UserButton } from "@wg/auth/react";
 import {
   Pool,
   type FactionPresets,
@@ -31,6 +30,7 @@ import { PrintProvider } from "@/components/ui/print-dialog/print-dialog";
 import { Refusal } from "@/components/ui/refusal/refusal";
 import { RulesProvider } from "@/components/ui/rules-provider/rules-provider";
 import { StatusScreen } from "@/components/ui/status-screen/status-screen";
+import { AccountMenu } from "@/components/ui/account-menu/account-menu";
 import { ThemeToggle } from "@/components/ui/theme-toggle/theme-toggle";
 import { useBookServer } from "@/hooks/use-book-server/use-book-server";
 import { useTable } from "@/hooks/use-table/use-table";
@@ -52,7 +52,7 @@ type GmAppProps = {
   npcPresets: NpcPreset[];
   flavour: FlavourTable[];
   places: PlaceSummary[];
-  admin: boolean; // a Clerk admin acting as GM without a seat
+  admin: boolean; // an admin acting as GM without a seat
   children: ReactNode; // the route: a tab, an entry or an editor (app/c/[campaignId]/(table)/)
 };
 
@@ -218,7 +218,7 @@ export function GmApp({
                       </span>
                     )}
                     <ThemeToggle />
-                    <UserButton />
+                    <AccountMenu />
                   </header>
                   <nav className="tabs rail" aria-label="GM sections">
                     {GM_TABS.map((t, i) => (

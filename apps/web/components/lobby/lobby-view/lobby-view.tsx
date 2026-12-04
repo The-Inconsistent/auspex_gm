@@ -3,9 +3,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore, useTransition, type FormEvent } from "react";
 
-import { UserButton } from "@wg/auth/react";
 import { IMPORT_MAX_BYTES, LIBRARY_CAP, type LibraryCharacter, type Lobby, type LobbyGame } from "@wg/shared";
 
+import { AccountMenu } from "@/components/ui/account-menu/account-menu";
 import { ThemeToggle } from "@/components/ui/theme-toggle/theme-toggle";
 import { nextSessionLine } from "@/lib/next-session/next-session";
 
@@ -184,7 +184,7 @@ export function LobbyView({ lobby }: LobbyViewProps) {
           </Link>
         )}
         <ThemeToggle />
-        <UserButton />
+        <AccountMenu />
       </header>
 
       {/* Back in one tap after a closed tab: the seat is kept, only the page was lost. */}

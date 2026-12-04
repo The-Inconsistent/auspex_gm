@@ -1,8 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Cinzel, Crimson_Pro, IBM_Plex_Mono } from "next/font/google";
 
-import { AuthProvider } from "@wg/auth/react";
-
 import { THEME_SCRIPT } from "@/components/ui/theme-toggle/constants";
 import { TOKENS } from "@/lib/tokens/tokens";
 
@@ -55,9 +53,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body>
-        <AuthProvider>{children}</AuthProvider>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
