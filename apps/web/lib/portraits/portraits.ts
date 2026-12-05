@@ -26,6 +26,7 @@ import kommandoGrot from "@/assets/ops/kom/kommando-grot.webp";
 import kommandoRokkitBoy from "@/assets/ops/kom/kommando-rokkit-boy.webp";
 import kommandoSlashaBoy from "@/assets/ops/kom/kommando-slasha-boy.webp";
 import kommandoSnipaBoy from "@/assets/ops/kom/kommando-snipa-boy.webp";
+import nekrosorAmmentar from "@/assets/ops/necrons/nekrosor-ammentar.webp";
 import yaegirRiflekyn from "@/assets/ops/hernkyn-yaegirs/yaegir-riflekyn.webp";
 import yaegirTheyn from "@/assets/ops/hernkyn-yaegirs/yaegir-theyn.webp";
 import yaegirWarrior from "@/assets/ops/hernkyn-yaegirs/yaegir-warrior.webp";
@@ -58,6 +59,7 @@ export const PORTRAITS = {
   "kommando-rokkit-boy": kommandoRokkitBoy,
   "kommando-slasha-boy": kommandoSlashaBoy,
   "kommando-snipa-boy": kommandoSnipaBoy,
+  "nekrosor-ammentar": nekrosorAmmentar,
   "yaegir-riflekyn": yaegirRiflekyn,
   "yaegir-theyn": yaegirTheyn,
   "yaegir-warrior": yaegirWarrior,
@@ -81,6 +83,8 @@ const THREAT_PORTRAITS: Record<string, PortraitSlug> = {
   "canoptek-reanimator": "canoptek-macrocyte-reanimator",
   // The name "Canoptek Tomb Crawler" slugs to this (threatSlug); a renamed or clashing one gets no picture.
   "custom-canoptek-tomb-crawler": "canoptek-tomb-crawler",
+  // The Long Vigil's boss, a custom Adversary (named "Nekrosor Ammentar").
+  "custom-nekrosor-ammentar": "nekrosor-ammentar",
   // The Kommando specialists, made as custom threats in The Long Vigil (named "Kommando Comms Boy" and so on).
   "custom-kommando-comms-boy": "kommando-comms-boy",
   "custom-kommando-burna-boy": "kommando-burna-boy",
