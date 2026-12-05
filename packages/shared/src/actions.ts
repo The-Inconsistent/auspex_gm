@@ -14,6 +14,8 @@ import {
   CharacterDetail,
   CharacterStats,
   InviteMode,
+  MAX_XP_AWARD,
+  MAX_XP_REASON,
   Marker,
   Objectives,
   Overrides,
@@ -225,6 +227,14 @@ export const Action = z.union([
           .optional(),
       })
       .refine((a) => (a.delta === undefined) !== (a.test === undefined), "Send a delta or a failed Test, not both"),
+    // GM only: XP to one Agent, any time (Core p.321, p.146; rules-flow.md §11.210). Never negative: Rank can't fall
+    // (p.146), and a slip is undone from the GM's history.
+    z.object({
+      type: z.literal("character.awardXp"),
+      id,
+      amount: z.number().int().min(1).max(MAX_XP_AWARD),
+      reason: z.string().trim().max(MAX_XP_REASON).default(""),
+    }),
     // GM only: a mutation from the book tables (Core pp.287–295), by its row id and, for one with its own d6 table
     // (Extra Appendages, Aberration), that row's id; the server snapshots the line. `character.unmutate` removes one:
     // the mutated part cut off, which leaves the Corruption as it is (p.287).

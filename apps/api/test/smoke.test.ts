@@ -4519,7 +4519,11 @@ test("an NPC's stats from an Archetype (issue #356)", async (t) => {
 
   // Fielded like a bestiary NPC: the snapshot is the derived block.
   assert.ok((await gm.send({ type: "encounter.start" })).ok);
-  const fielded = await gm.send({ type: "combatant.addThreat", threatId: "archetype-sister-hospitaller", npcId: saved.id });
+  const fielded = await gm.send({
+    type: "combatant.addThreat",
+    threatId: "archetype-sister-hospitaller",
+    npcId: saved.id,
+  });
   assert.ok(fielded.ok && fielded.id, JSON.stringify(fielded));
   const c = threatOf(await gm.until((s) => !!threatOf(s)))!;
   assert.equal(c.stats?.id, "archetype-sister-hospitaller");
@@ -4528,4 +4532,85 @@ test("an NPC's stats from an Archetype (issue #356)", async (t) => {
   // A Tier change rebroadcasts the codex with the block re-derived (2 Wounds per Tier).
   assert.ok((await gm.send({ type: "campaign.update", tier: 3 })).ok);
   await eventually(() => blockOf()?.wounds === woundsAt2 + 2, `the block follows the Tier (was ${woundsAt2})`);
+});
+
+test("XP to one Agent: GM only, any time, its reason for that phone alone, undone from the history (§11.210)", async (t) => {
+  const gm = await newCampaign("XP awards", 1, "10.37.1.1");
+  t.after(() => gm.socket.close());
+  const a = await gm.send({ type: "character.create", name: "Kael" });
+  const b = await gm.send({ type: "character.create", name: "Vex" });
+  assert.ok(a.ok && a.id && b.ok && b.id);
+  const seat = async (characterId: string) => {
+    const issued = await gm.send({ type: "token.issue", characterId });
+    assert.ok(issued.ok && issued.token);
+    const p = connect({ auth: { token: issued.token }, headers: { "cf-connecting-ip": "10.37.1.1" } });
+    t.after(() => p.socket.close());
+    await p.until((s) => s.characters.length === 2);
+    return p;
+  };
+  const [pa, pb] = [await seat(a.id), await seat(b.id)];
+  const kael = (s: LiveState) => s.characters.find((c) => c.id === a.id)!;
+  const award = (amount: number, reason?: string) => gm.send({ type: "character.awardXp", id: a.id!, amount, reason });
+
+  assert.deepEqual(await pa.send({ type: "character.awardXp", id: a.id, amount: 4 }), { ok: false, error: "GM only" });
+  assert.deepEqual(await gm.send({ type: "character.awardXp", id: crypto.randomUUID(), amount: 4 }), {
+    ok: false,
+    error: "Character not found",
+  });
+  assert.equal((await gm.send({ type: "character.awardXp", id: a.id, amount: 0 } as never)).ok, false, "never 0");
+
+  // Before the first session: no session to count toward. Kael's phone reads why; Vex's sees the XP, not the reason.
+  assert.deepEqual(sansEntry(await award(4, "cracked the cipher")), { ok: true });
+  const s1 = await gm.until((s) => kael(s).xp === 4);
+  assert.deepEqual(
+    kael(s1).xpAwards.map(({ at: _, ...w }) => w),
+    [{ amount: 4, reason: "cracked the cipher", session: null }],
+  );
+  await pa.until((s) => kael(s).xpAwards.length === 1);
+  const seen = await pb.until((s) => kael(s).xp === 4);
+  assert.deepEqual(kael(seen).xpAwards, [], "another Agent's reasons stay off this phone");
+  const link = await gm.send({ type: "invite.create", mode: "character", characterId: a.id });
+  assert.ok(link.ok && link.token);
+  const peek = ((await (await get(`/invites/${link.token}`)).json()) as { character: Character }).character;
+  assert.deepEqual([peek.xp, peek.xpAwards], [4, []], "nor on an invite's preview");
+
+  // During a session it counts toward that one, and a new Rank is the GM's notice (Core p.146).
+  assert.ok((await gm.send({ type: "session.start" })).ok);
+  const rank = await award(36);
+  assert.deepEqual(sansEntry(rank), { ok: true, notices: ["Kael reached Rank 2 (Core p.146)"] });
+  const s2 = await gm.until((s) => kael(s).xp === 40);
+  assert.equal(kael(s2).xpAwards[1]?.session, 1);
+
+  // UNDO takes the XP and its record back; a Wound since doesn't block it (the journal compares columns).
+  assert.ok(rank.ok && rank.entry);
+  assert.ok((await gm.send({ type: "character.adjust", id: a.id, wounds: 1 })).ok);
+  assert.ok((await gm.send({ type: "journal.undo", entryId: rank.entry })).ok);
+  const s3 = await gm.until((s) => kael(s).xp === 4);
+  assert.equal(kael(s3).xpAwards.length, 1);
+  assert.equal(kael(s3).wounds, 1);
+
+  // The award that brings the last Agent to 100 XP in the Tier opens the Ascension (Core p.147); a later one doesn't
+  // say it again.
+  const vex = await gm.send({ type: "character.awardXp", id: b.id, amount: ASCENSION_XP });
+  assert.deepEqual(sansEntry(vex), { ok: true, notices: ["Vex reached Rank 3 (Core p.146)"] });
+  assert.deepEqual(sansEntry(await award(ASCENSION_XP - 4)), {
+    ok: true,
+    notices: [
+      "Kael reached Rank 3 (Core p.146)",
+      `Everyone has earned ${ASCENSION_XP} XP in Tier 1: the group may Ascend (Core p.147)`,
+    ],
+  });
+  assert.deepEqual(sansEntry(await award(1)), { ok: true });
+
+  // The file carries the awards, and an import keeps them.
+  const file = (await (await get(`/campaigns/${gm.campaignId}/export`, bearer(gm.gmClerk))).json()) as CampaignExport;
+  assert.equal(file.characters.find((c) => c.name === "Kael")?.xpAwards[0]?.reason, "cracked the cipher");
+  const imported = await post("/campaigns/import", { file }, bearer(gm.gmClerk));
+  assert.equal(imported.status, 201);
+  const { campaignId } = (await imported.json()) as { campaignId: string };
+  const again = (await (await get(`/campaigns/${campaignId}/export`, bearer(gm.gmClerk))).json()) as CampaignExport;
+  assert.deepEqual(
+    again.characters.find((c) => c.name === "Kael")?.xpAwards,
+    file.characters.find((c) => c.name === "Kael")?.xpAwards,
+  );
 });

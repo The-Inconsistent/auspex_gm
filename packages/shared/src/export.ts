@@ -3,7 +3,7 @@ import { CharacterBuild } from "./build.ts";
 import { CodexInput, ImageMime } from "./codex.ts";
 import { parseMentions } from "./mention.ts";
 import { CUSTOM_THREAT_CAP, CustomThreat } from "./threat.ts";
-import { CharacterDetail, CharacterStats, Objectives, Overrides, TableLines, Tier } from "./state.ts";
+import { CharacterDetail, CharacterStats, Objectives, Overrides, TableLines, Tier, XpAwards } from "./state.ts";
 
 // A campaign as a file: the GM's EXPORT, loaded back by the lobby's IMPORT GAME as a new campaign. Rows keep their old
 // ids so references resolve inside the file; the importer gives every row a fresh id. Seats (members, invites, guest
@@ -46,6 +46,7 @@ export const CampaignExport = z.object({
         traumatic: count,
         annihilated: z.boolean(),
         xp: count,
+        xpAwards: XpAwards.max(1000).default([]), // files from before §11.210 have none
         conditions: z.array(z.string().max(60)).max(30),
         detail: CharacterDetail,
         objectives: Objectives,
@@ -125,6 +126,7 @@ export function freshStart(e: CampaignExport): CampaignExport {
       traumatic: 0,
       annihilated: false,
       conditions: [],
+      xpAwards: [], // the record of sessions this group never played; the XP itself stays, like the sessions' XP
       objectives: ch.objectives.filter((o) => !o.rolled).map((o) => ({ ...o, done: false })), // a rolled one was its session's
     })),
     codex: {

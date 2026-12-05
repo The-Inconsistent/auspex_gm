@@ -16,7 +16,7 @@ state, enforces limits, and shows the right rule at the right moment.
 | During play | Scenes → Tests when outcome matters; GM sets DN | pp.159, 317–318 |
 | Between encounters | **Regroup** (~1 h): one Medicae user heals one character for Wounds = their Medicae (Int) pool | p.196 |
 | Rest | **Respite** (≥ 6 h, uninterrupted): Wounds → 0, Shock → 0, Wrath → 2. Not while Dying | pp.196–197 |
-| Session end | ~10 XP each (8 if little achieved, 12 for great play); ~1 Wealth per player every 3–4 sessions. Wrath/Glory/Ruin never carry over | p.321, p.164, p.320 |
+| Session end | ~10 XP each (8 if little achieved, 12 for great play); ~1 Wealth per player every 3–4 sessions. Wrath/Glory/Ruin never carry over. XP may also go to one Agent at any time (§11.210) | p.321, p.164, p.320 |
 
 Rank from total XP earned: 0–39 = 1, 40–79 = 2, 80–99 = 3 (max 3); 100+ in the current Tier = eligible to Ascend
 (all characters, group decision) (pp.146–148).
@@ -1500,6 +1500,24 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
        id `archetype-<id>`) at the campaign's current Tier, so it follows an Ascension, and sends the GM's tablet the
        blocks in the codex (`archetypeThreats`, GM only). A fielded one is snapshotted like any threat.
      *User rulings, 2026-11-29.*
+210. **XP to one Agent, any time** (GitHub issue #367; Core pp.146, 321). Core p.321: "You can award XP whenever you
+     want, but the most common time is at the end of the session", and it rewards "a player" 12 XP for great play;
+     p.146 names roleplaying well, solving a difficult problem and defeating a dangerous threat. END SESSION stays the
+     award to everyone. AWARD XP (`character.awardXp`, GM only) is the other:
+     - **One Agent** per award; several Agents take one award each.
+     - **1–100 XP, never negative.** Rank can't decrease (p.146). A slip is undone from the GM's history (the journal
+       reverts the XP and its record together); a wrong END SESSION amount is mended by awarding the difference, since
+       a session's XP stands (§11.152).
+     - **An optional reason** (100 characters) that the Agent's own phone shows. Another player sees the Agent's XP but
+       not why, since a reason can name a secret objective (`toPlayerView`). The session's recap draft lists the
+       awards made while it ran by amount only ("Bonus XP: Kael +4."), since every seat reads the recap (§11.151).
+     - **Any time.** It counts toward the open session, else the last one played, as purchases are dated (§11.69); one
+       made before the first session counts toward none. It counts toward Rank and the current Tier's 100 XP like any
+       XP earned, and the GM is told of a new Rank or an open Ascension as END SESSION tells it (`xpNotices`); the
+       Ascension only by the award that opens it, not by every award after.
+     - **Stored** on the character (`xpAwards`, oldest first), so a campaign file carries it; a fresh start drops the
+       record with the sessions it belonged to and keeps the XP.
+     *User rulings, 2026-12-05.*
 
 ---
 

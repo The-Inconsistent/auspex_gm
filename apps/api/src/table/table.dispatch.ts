@@ -179,6 +179,7 @@ function dispatch(tx: Tx, { ctx, action }: { ctx: Ctx; action: Action }): Promis
     case "character.adjust":
     case "character.supply":
     case "character.gear":
+    case "character.awardXp":
     case "character.corrupt":
     case "character.mutate":
     case "character.unmutate":

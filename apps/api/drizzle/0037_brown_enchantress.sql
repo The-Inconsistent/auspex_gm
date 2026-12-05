@@ -1,0 +1,1 @@
+ALTER TABLE "character" ADD COLUMN "xp_awards" jsonb DEFAULT '[]'::jsonb NOT NULL;

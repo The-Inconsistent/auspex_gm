@@ -18,7 +18,10 @@ import {
   requisitionYield,
   canAct,
   canSeize,
+  ASCENSION_XP,
+  MAX_TIER,
   ascensionGroup,
+  xpNotices,
   callDn,
   reportProblem,
   testPool,
@@ -119,6 +122,7 @@ const char = (o: Partial<Character>): Character => ({
   xpSpent: 0,
   xpAtAscension: 0,
   ascensionPackageWaived: false,
+  xpAwards: [],
   conditions: [],
   detail: CharacterDetail.parse({}),
   objectives: [],
@@ -1120,4 +1124,18 @@ test("toPlayerCodex: a given NPC reaches the phones with its stat block, FIGHTS 
   assert.equal(out[0]?.fightsAs, "threat", "the category never leaves the GM");
   assert.equal(toPlayerCodex(codex, "ch-a").npcs[0]?.followerStats?.name, orkBoy.name, "the Agent it follows does");
   assert.equal(toPlayerCodex(codex, null).npcs[0]?.followerStats, null, "the table screen doesn't");
+});
+
+test("xpNotices: one Agent's award names their new Rank, and the last one to 100 XP opens the Ascension (Core pp.146–147)", () => {
+  const a = char({ id: "a", name: "Kael", xp: 36 });
+  const b = char({ id: "b", name: "Vex", xp: ASCENSION_XP });
+  const toA = (n: number) => (c: Character) => (c.id === "a" ? n : 0);
+  assert.deepEqual(xpNotices({ characters: [a, b], tier: 1, award: toA(0) }), []);
+  assert.deepEqual(xpNotices({ characters: [a, b], tier: 1, award: toA(4) }), ["Kael reached Rank 2 (Core p.146)"]);
+  assert.deepEqual(xpNotices({ characters: [a, b], tier: 1, award: toA(ASCENSION_XP - 36) }), [
+    "Kael reached Rank 3 (Core p.146)",
+    `Everyone has earned ${ASCENSION_XP} XP in Tier 1: the group may Ascend (Core p.147)`,
+  ]);
+  // No Tier above the last to Ascend to.
+  assert.deepEqual(xpNotices({ characters: [b], tier: MAX_TIER, award: () => 1 }), []);
 });

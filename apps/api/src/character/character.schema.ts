@@ -1,4 +1,4 @@
-import type { CharacterDetail, Objective } from "@wg/shared";
+import type { CharacterDetail, Objective, XpAward } from "@wg/shared";
 import { boolean, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { campaign } from "../campaign/campaign.schema.ts";
 import { conditions, createdAt } from "../core/sql.ts";
@@ -31,6 +31,7 @@ export const character = pgTable("character", {
   // The GM waived this character's Ascension Package for the Ascension just made (Core p.148 step 2); cleared by the
   // next Ascension.
   ascensionPackageWaived: boolean().notNull().default(false),
+  xpAwards: jsonb().$type<XpAward[]>().notNull().default([]), // XP the GM gave this Agent alone (§11.210), oldest first
   conditions: conditions(),
   detail: jsonb().$type<Partial<CharacterDetail>>().notNull().default({}), // Adding Detail (Core pp.32–36)
   objectives: jsonb().$type<Objective[]>().notNull().default([]), // the GM's notes to this Agent's player only
