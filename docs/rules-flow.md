@@ -1510,10 +1510,11 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
        a session's XP stands (§11.152).
      - **An optional reason** (100 characters) that the Agent's own phone shows. Another player sees the Agent's XP but
        not why, since a reason can name a secret objective (`toPlayerView`). The session's recap draft lists the
-       awards made while it ran ("Bonus XP: …").
+       awards made while it ran by amount only ("Bonus XP: Kael +4."), since every seat reads the recap (§11.151).
      - **Any time.** It counts toward the open session, else the last one played, as purchases are dated (§11.69); one
        made before the first session counts toward none. It counts toward Rank and the current Tier's 100 XP like any
-       XP earned, and the GM is told of a new Rank or an open Ascension as END SESSION tells it (`xpNotices`).
+       XP earned, and the GM is told of a new Rank or an open Ascension as END SESSION tells it (`xpNotices`); the
+       Ascension only by the award that opens it, not by every award after.
      - **Stored** on the character (`xpAwards`, oldest first), so a campaign file carries it; a fresh start drops the
        record with the sessions it belonged to and keeps the XP.
      *User rulings, 2026-12-05.*

@@ -4535,7 +4535,7 @@ test("an NPC's stats from an Archetype (issue #356)", async (t) => {
 });
 
 test("XP to one Agent: GM only, any time, its reason for that phone alone, undone from the history (§11.210)", async (t) => {
-  const gm = await newCampaign("XP awards", 1, "10.22.1.1");
+  const gm = await newCampaign("XP awards", 1, "10.37.1.1");
   t.after(() => gm.socket.close());
   const a = await gm.send({ type: "character.create", name: "Kael" });
   const b = await gm.send({ type: "character.create", name: "Vex" });
@@ -4543,7 +4543,7 @@ test("XP to one Agent: GM only, any time, its reason for that phone alone, undon
   const seat = async (characterId: string) => {
     const issued = await gm.send({ type: "token.issue", characterId });
     assert.ok(issued.ok && issued.token);
-    const p = connect({ auth: { token: issued.token }, headers: { "cf-connecting-ip": "10.22.1.1" } });
+    const p = connect({ auth: { token: issued.token }, headers: { "cf-connecting-ip": "10.37.1.1" } });
     t.after(() => p.socket.close());
     await p.until((s) => s.characters.length === 2);
     return p;
@@ -4588,6 +4588,19 @@ test("XP to one Agent: GM only, any time, its reason for that phone alone, undon
   const s3 = await gm.until((s) => kael(s).xp === 4);
   assert.equal(kael(s3).xpAwards.length, 1);
   assert.equal(kael(s3).wounds, 1);
+
+  // The award that brings the last Agent to 100 XP in the Tier opens the Ascension (Core p.147); a later one doesn't
+  // say it again.
+  const vex = await gm.send({ type: "character.awardXp", id: b.id, amount: ASCENSION_XP });
+  assert.deepEqual(sansEntry(vex), { ok: true, notices: ["Vex reached Rank 3 (Core p.146)"] });
+  assert.deepEqual(sansEntry(await award(ASCENSION_XP - 4)), {
+    ok: true,
+    notices: [
+      "Kael reached Rank 3 (Core p.146)",
+      `Everyone has earned ${ASCENSION_XP} XP in Tier 1: the group may Ascend (Core p.147)`,
+    ],
+  });
+  assert.deepEqual(sansEntry(await award(1)), { ok: true });
 
   // The file carries the awards, and an import keeps them.
   const file = (await (await get(`/campaigns/${gm.campaignId}/export`, bearer(gm.gmClerk))).json()) as CampaignExport;

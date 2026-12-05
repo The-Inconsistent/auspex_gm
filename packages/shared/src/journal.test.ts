@@ -155,7 +155,7 @@ test("an XP award to one Agent: its label, and its recap line before the session
     ],
     nameOf,
   );
-  assert.deepEqual(lines, ["Bonus XP: Brother A +4 (cracked the cipher).", "10 XP awarded."]);
+  assert.deepEqual(lines, ["Bonus XP: Brother A +4.", "10 XP awarded."], "every seat reads the recap: no reason");
 });
 
 test("an XP award is 1 to 100 XP, never negative (Core p.146, §11.210)", () => {

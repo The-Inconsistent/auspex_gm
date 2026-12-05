@@ -211,7 +211,8 @@ export function draftRecap(entries: RecapEntry[], name?: NameOf): string[] {
         items.push(`${name?.(a.itemId) ?? "an item"} to ${name?.(a.id) ?? "an Agent"}`);
         break;
       case "character.awardXp":
-        awards.push(`${name?.(a.id) ?? "an Agent"} +${a.amount}${a.reason ? ` (${a.reason})` : ""}`);
+        // Every seat reads the recap (§11.151), so no reason: it can name a secret objective.
+        awards.push(`${name?.(a.id) ?? "an Agent"} +${a.amount}`);
         break;
       case "npc.give":
         followers.push(`${name?.(a.id) ?? "an NPC"} to ${name?.(a.characterId) ?? "an Agent"}`);

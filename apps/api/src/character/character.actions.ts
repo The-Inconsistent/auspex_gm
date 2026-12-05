@@ -509,7 +509,11 @@ export async function applyCharacterAction(
         })
         .where(eq(character.id, a.id));
       const tier = await campaignTier(tx, cid);
-      const notices = xpNotices({ characters: before, tier, award: (c) => (c.id === a.id ? a.amount : 0) });
+      // Only what this award changed: once the group may Ascend, a later award doesn't say it again.
+      const was = xpNotices({ characters: before, tier, award: () => 0 });
+      const notices = xpNotices({ characters: before, tier, award: (c) => (c.id === a.id ? a.amount : 0) }).filter(
+        (n) => !was.includes(n),
+      );
       return notices.length ? { ok: true, notices } : { ok: true };
     }
 
