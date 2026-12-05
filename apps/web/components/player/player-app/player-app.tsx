@@ -20,6 +20,7 @@ import { HitSheet } from "@/components/player/hit-sheet/hit-sheet";
 import { PlayerSheet } from "@/components/player/player-sheet/player-sheet";
 import { TestPrompt } from "@/components/player/test-prompt/test-prompt";
 import { WhisperSheet } from "@/components/player/whisper-sheet/whisper-sheet";
+import { XpNotice } from "@/components/player/xp-notice/xp-notice";
 import { ArchivedBanner } from "@/components/ui/archived-banner/archived-banner";
 import { BooksProvider } from "@/components/ui/books-provider/books-provider";
 import { PictureProvider } from "@/components/ui/codex-picture/codex-picture";
@@ -201,7 +202,8 @@ export function PlayerApp({ campaignId, characterId, rules }: PlayerAppProps) {
                     send={send}
                   />
                 )}
-                {/* One bottom sheet at a time: a called Test first, a whisper once it closes. */}
+                {/* One bottom sheet at a time: a called Test first, a whisper once it closes, over an XP award. */}
+                {!state.testCall && <XpNotice characterId={me.id} awards={me.xpAwards} />}
                 {!state.testCall && (
                   <WhisperSheet campaignId={campaignId} characterId={me.id} whispers={state.whispers} send={send} />
                 )}
