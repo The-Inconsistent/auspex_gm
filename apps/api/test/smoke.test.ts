@@ -4569,6 +4569,10 @@ test("XP to one Agent: GM only, any time, its reason for that phone alone, undon
   await pa.until((s) => kael(s).xpAwards.length === 1);
   const seen = await pb.until((s) => kael(s).xp === 4);
   assert.deepEqual(kael(seen).xpAwards, [], "another Agent's reasons stay off this phone");
+  const link = await gm.send({ type: "invite.create", mode: "character", characterId: a.id });
+  assert.ok(link.ok && link.token);
+  const peek = ((await (await get(`/invites/${link.token}`)).json()) as { character: Character }).character;
+  assert.deepEqual([peek.xp, peek.xpAwards], [4, []], "nor on an invite's preview");
 
   // During a session it counts toward that one, and a new Rank is the GM's notice (Core p.146).
   assert.ok((await gm.send({ type: "session.start" })).ok);

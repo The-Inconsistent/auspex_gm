@@ -67,6 +67,7 @@ const previewSheet = (c: Character, signedIn: boolean): Character => {
   return {
     ...c,
     objectives: [],
+    xpAwards: [], // their reasons are the GM's word to that Agent's player (§11.210)
     stats: { ...stats, abilities: bare(c.stats.abilities), talents: bare(c.stats.talents), weapons, armour, powers },
   };
 };
