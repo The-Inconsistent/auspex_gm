@@ -2,6 +2,7 @@
 import type { Character, DerivedStats } from "@wg/shared";
 
 import { Term } from "@/components/ui/term/term";
+import { XpAwards } from "@/components/ui/xp-awards/xp-awards";
 
 type XpBoxProps = { me: Character; d: DerivedStats; buildHref: string };
 
@@ -34,6 +35,8 @@ export function XpBox({ me, d, buildHref }: XpBoxProps) {
           <span className="bs-cap">to spend</span>
         </div>
       </div>
+      {/* Blank on another player's phone and on an invite's preview (§11.210). */}
+      <XpAwards awards={me.xpAwards} />
       <a className={levelUp ? "btn primary" : "btn"} href={buildHref}>
         {levelUp ? `LEVEL UP · SPEND ${toSpend} XP ›` : me.build ? "SPEND XP (BUILDER)" : "CHARACTER BUILDER"}
       </a>
