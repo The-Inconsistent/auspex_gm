@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 
-import { SessionJournal, type ActionResult, type Codex } from "@wg/shared";
+import { SessionJournal, type ActionResult, type Character, type Codex } from "@wg/shared";
 
 import { ConfirmAction } from "@/components/ui/confirm-action/confirm-action";
 import { FieldError } from "@/components/ui/field-error/field-error";
@@ -11,13 +11,18 @@ import { useFieldErrors } from "@/hooks/use-field-errors/use-field-errors";
 import type { Send } from "@/hooks/use-table/use-table";
 
 type Session = Codex["sessions"][number];
-type SessionHistoryProps = { sessions: Codex["sessions"]; send: Send; onResult: (r: ActionResult, ok: string) => void };
+type SessionHistoryProps = {
+  sessions: Codex["sessions"];
+  characters: Character[]; // for the XP given to one Agent at a time in each session (§11.210)
+  send: Send;
+  onResult: (r: ActionResult, ok: string) => void;
+};
 
 // PARTY › SESSION, below the controls: the session journal (issue #195), newest first. EDIT names a session (issue
 // #175), fixes an ended session's recap and keeps the GM's notes, a running one's included (its recap is written at END
 // SESSION, §11.153); XP was paid out and stays (§11.152). DELETE LAST SESSION is for one that was never played or ended by mistake: only the latest
 // can go (the numbering stays unbroken), and only once it has ended. The XP it awarded stays on the characters.
-export function SessionHistory({ sessions, send, onResult }: SessionHistoryProps) {
+export function SessionHistory({ sessions, characters, send, onResult }: SessionHistoryProps) {
   const [editing, setEditing] = useState<string | null>(null);
   // What the editor opened with, and the edits. SAVE sends only what changed since: a running session's editor left
   // open through END SESSION must not blank the recap END just wrote, nor undo another tablet's edit.
@@ -26,6 +31,9 @@ export function SessionHistory({ sessions, send, onResult }: SessionHistoryProps
   const fields = useFieldErrors("session-");
   const latest = sessions.at(-1);
   if (!latest) return null;
+  // Each session's XP given to one Agent at a time, summed over the party (§11.210).
+  const awarded = (n: number) =>
+    characters.reduce((sum, c) => sum + c.xpAwards.reduce((t, w) => t + (w.session === n ? w.amount : 0), 0), 0);
 
   // EDIT: one session's title, recap and notes, with no marks left from an earlier SAVE.
   const edit = (s: Session) => {
@@ -70,6 +78,7 @@ export function SessionHistory({ sessions, send, onResult }: SessionHistoryProps
               <span className="dim">
                 STARTED {new Date(s.startedAt).toLocaleDateString()}
                 {s.endedAt ? ` · ENDED ${new Date(s.endedAt).toLocaleDateString()} · +${s.xp} XP EACH` : ""}
+                {awarded(s.number) > 0 && ` · +${awarded(s.number)} XP AWARDED`}
               </span>
               {editing !== s.id && (
                 <button className="btn sm" aria-label={`Edit session ${s.number}`} onClick={() => edit(s)}>

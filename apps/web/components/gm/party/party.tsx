@@ -143,7 +143,12 @@ export function Party({ state, codex, send, wargear, mutations, dossierId, dossi
       {codex.sessions.length > 0 && (
         <details className="party-fold">
           <summary className="rule">SESSION JOURNAL · {codex.sessions.length}</summary>
-          <SessionHistory sessions={codex.sessions} send={send} onResult={sessionReport} />
+          <SessionHistory
+            sessions={codex.sessions}
+            characters={state.characters}
+            send={send}
+            onResult={sessionReport}
+          />
         </details>
       )}
 
