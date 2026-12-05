@@ -1,4 +1,6 @@
 "use client";
+import { useState } from "react";
+
 import type { XpAward } from "@wg/shared";
 
 import { useStoredSet } from "@/hooks/use-stored-set/use-stored-set";
@@ -10,15 +12,23 @@ type XpNoticeProps = { characterId: string; awards: XpAward[] };
 // keeps the list to reread.
 export function XpNotice({ characterId, awards }: XpNoticeProps) {
   const [seen, save] = useStoredSet(`wg:xp-awards:${characterId}`);
-  const current = awards.findLast((w) => !seen?.has(w.at));
+  // Also kept in memory, so CLOSE still works where storage is blocked.
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  const current = awards.findLast((w) => !seen?.has(w.at) && !closed.has(w.at));
   if (!current) return null;
+
+  const close = () => {
+    const all = awards.map((w) => w.at);
+    setClosed(new Set(all));
+    save(all);
+  };
 
   return (
     <section className="pt-sheet" aria-label="XP from the GM">
       <div className="pt-head slate-card">
         <div className="pt-head-row">
           <span className="xmit">+++ XP FROM THE GM +++</span>
-          <button className="pt-hide mono" onClick={() => save(awards.map((w) => w.at))}>
+          <button className="pt-hide mono" onClick={close}>
             CLOSE
           </button>
         </div>
