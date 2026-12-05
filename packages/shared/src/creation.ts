@@ -1,5 +1,15 @@
 import { z } from "zod";
-import { ATTRIBUTES, Mods, SKILLS, type Attribute, type Skill } from "./state.ts";
+import {
+  ASCENSION_XP,
+  ATTRIBUTES,
+  MAX_TIER,
+  Mods,
+  SKILLS,
+  ascensionGroup,
+  type Attribute,
+  type Character,
+  type Skill,
+} from "./state.ts";
 import { ThreatClass, ThreatSize, Weapon } from "./threat.ts";
 import { Source } from "./source.ts";
 import { WargearFilter, WeaponEffect } from "./weapon-effect.ts";
@@ -28,6 +38,27 @@ export const archetypeXp = (a: Parameters<typeof ratingsXp>[0] & { tier: number 
 export const startingXp = (tier: number) => tier * 100;
 // Rank from the XP earned in play: +1 per 40, never above 3 (Core pp.146–147). It stays the same after Ascending.
 export const rankOf = (xpEarned: number) => Math.min(3, 1 + Math.floor(xpEarned / 40));
+// What XP about to land tells the GM: who reaches a new Rank (Core p.146), and whether the whole group may now Ascend
+// (Core p.147). `award` is each character's XP to come. Rank is nobody's decision, so the GM is only told; Ascending is
+// the group's (rules-flow.md §11.66), so it's an offer, never automatic. session.end and character.awardXp share it.
+export function xpNotices({
+  characters,
+  tier,
+  award,
+}: {
+  characters: Character[];
+  tier: number;
+  award: (c: Character) => number;
+}): string[] {
+  const after = characters.map((c) => ({ ...c, xp: c.xp + award(c) }));
+  const risen = after.filter((c, i) => rankOf(c.xp) > rankOf(characters[i]!.xp)); // same order, same length
+  const { group, short } = ascensionGroup(after, tier);
+  const ready = group.length > 0 && tier < MAX_TIER && !short.length;
+  return [
+    ...risen.map((c) => `${c.name} reached Rank ${rankOf(c.xp)} (Core p.146)`),
+    ...(ready ? [`Everyone has earned ${ASCENSION_XP} XP in Tier ${tier}: the group may Ascend (Core p.147)`] : []),
+  ];
+}
 // The Tree of Learning (Core p.26): raising a Skill to R with XP needs R Skills with points, that one included.
 // Ratings an archetype or species grants are exempt (rules-flow.md §11.52).
 export const treeOfLearning = (skills: Partial<Record<Skill, number>>, skill: Skill, to: number) =>

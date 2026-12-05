@@ -167,6 +167,18 @@ test("an exit is a bounded label, with no target unless the GM picks one", () =>
   assert.equal(BeatExit.safeParse({ label: "x".repeat(201) }).success, false);
 });
 
+test("a file from before XP awards loads with none; one with awards keeps them, and a fresh start drops them (§11.210)", () => {
+  assert.deepEqual(file.characters[0]!.xpAwards, []);
+  const award = { amount: 4, reason: "cracked the cipher", session: 1, at: "2026-09-01T20:00:00.000Z" };
+  const withAward = CampaignExport.parse({
+    ...file,
+    characters: [{ ...file.characters[0]!, xpAwards: [award] }],
+  });
+  assert.deepEqual(withAward.characters[0]!.xpAwards, [award]);
+  assert.deepEqual(freshStart(withAward).characters[0]!.xpAwards, []);
+  assert.equal(freshStart(withAward).characters[0]!.xp, 30);
+});
+
 test("a file that isn't an export is refused", () => {
   assert.equal(CampaignExport.safeParse({ ...file, format: "pack" }).success, false);
   assert.equal(CampaignExport.safeParse({ ...file, characters: [{ ...file.characters[0], id: "x" }] }).success, false);

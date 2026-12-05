@@ -260,6 +260,13 @@
       "when": 1795858119639,
       "tag": "0036_striped_barracuda",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796473458522,
+      "tag": "0037_brown_enchantress",
+      "breakpoints": true
     }
   ]
 }

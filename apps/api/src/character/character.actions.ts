@@ -34,6 +34,7 @@ import {
   upgradeRefusal,
   wargearMatches,
   withUpgrades,
+  xpNotices,
   type Action,
   type ActionResult,
   type Character,
@@ -42,11 +43,12 @@ import {
   UpgradeMod,
   type Wargear,
   type WargearWeapon,
+  type XpAward,
 } from "@wg/shared";
 import { mutationTables, wargear } from "@wg/data";
 import { accessToken } from "../auth/auth.schema.ts";
 import { issueToken, type Ctx } from "../auth/auth.service.ts";
-import { adjustPool, campaignRules, campaignTier } from "../campaign/campaign.actions.ts";
+import { adjustPool, campaignRules, campaignTier, charactersOf } from "../campaign/campaign.actions.ts";
 import { session } from "../campaign/campaign.schema.ts";
 import { adventure, beat, handout, item } from "../codex/codex.schema.ts";
 import type { Tx } from "../core/db.ts";
@@ -124,14 +126,20 @@ async function stampHistory(
   for (const [k, n] of Object.entries(build.advancement.boughtIn)) if (keys.has(k)) boughtIn[k] = n;
   const fresh = [...keys].filter((k) => boughtIn[k] === undefined);
   if (!fresh.length) return boughtIn; // a creation save, or a re-save that bought nothing new, costs no query
+  const latest = await lastSession(tx, campaignId);
+  if (latest !== null) for (const k of fresh) boughtIn[k] = latest;
+  return boughtIn;
+}
+
+// The number of the open session, else of the last one played (the highest number is either), or null before the first.
+async function lastSession(tx: Tx, campaignId: string) {
   const [latest] = await tx
     .select({ number: session.number })
     .from(session)
     .where(eq(session.campaignId, campaignId))
     .orderBy(desc(session.number))
     .limit(1);
-  if (latest) for (const k of fresh) boughtIn[k] = latest.number;
-  return boughtIn;
+  return latest?.number ?? null;
 }
 
 // Writes stats back after a counter change, refusing anything the sheet schema wouldn't load (too many ammo types, a
@@ -480,6 +488,29 @@ export async function applyCharacterAction(
       stats.gear = a.to === null ? stats.gear.toSpliced(i, 1) : stats.gear.with(i, a.to);
       await saveStats(tx, { id: a.id, stats });
       return { ok: true };
+    }
+
+    // XP to one Agent, any time (Core p.321, §11.210), counted toward the open session, else the last one played, as
+    // purchases are dated (§11.69). The XP and its record change in one row, so UNDO in the GM's history takes back both.
+    case "character.awardXp": {
+      const before = await charactersOf(tx, cid);
+      if (!before.some((c) => c.id === a.id)) fail("Character not found");
+      const award: XpAward = {
+        amount: a.amount,
+        reason: a.reason,
+        session: await lastSession(tx, cid),
+        at: new Date().toISOString(),
+      };
+      await tx
+        .update(character)
+        .set({
+          xp: sql`${character.xp} + ${a.amount}`,
+          xpAwards: sql`${character.xpAwards} || ${JSON.stringify([award])}::jsonb`,
+        })
+        .where(eq(character.id, a.id));
+      const tier = await campaignTier(tx, cid);
+      const notices = xpNotices({ characters: before, tier, award: (c) => (c.id === a.id ? a.amount : 0) });
+      return notices.length ? { ok: true, notices } : { ok: true };
     }
 
     // Corruption (Core p.286, §9). A failed Test and its +1 Ruin land in one transaction, so a refusal changes neither.

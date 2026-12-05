@@ -104,6 +104,8 @@ export function journalLabel(a: Action, name: NameOf): string {
       return `Update ${who(a.id, "an Agent")}`;
     case "character.delete":
       return `Delete ${who(a.id, "an Agent")}`;
+    case "character.awardXp":
+      return `+${a.amount} XP to ${who(a.id, "an Agent")}${a.reason ? ` \u00b7 ${a.reason}` : ""}`;
     case "character.giveItem":
       return `Give ${name(a.itemId) ?? "an item"} to ${who(a.id, "an Agent")}`;
     case "character.takeItem":
@@ -160,6 +162,7 @@ export function draftRecap(entries: RecapEntry[], name?: NameOf): string[] {
   let removed: string[] = [];
   const items: string[] = [];
   const followers: string[] = []; // Codex NPCs given to an Agent (issue #350)
+  const awards: string[] = []; // XP given to one Agent (§11.210)
   const pools: Record<string, number> = {};
   const flush = () => {
     if (!open) return;
@@ -207,6 +210,9 @@ export function draftRecap(entries: RecapEntry[], name?: NameOf): string[] {
       case "character.giveItem":
         items.push(`${name?.(a.itemId) ?? "an item"} to ${name?.(a.id) ?? "an Agent"}`);
         break;
+      case "character.awardXp":
+        awards.push(`${name?.(a.id) ?? "an Agent"} +${a.amount}${a.reason ? ` (${a.reason})` : ""}`);
+        break;
       case "npc.give":
         followers.push(`${name?.(a.id) ?? "an NPC"} to ${name?.(a.characterId) ?? "an Agent"}`);
         break;
@@ -219,6 +225,7 @@ export function draftRecap(entries: RecapEntry[], name?: NameOf): string[] {
         itemLines(items, lines, name);
         itemLines(followers, lines, name, "follower");
         poolLines(pools, lines);
+        awardLines(awards, lines);
         lines.push(`${a.xp} XP awarded.`);
         return lines;
     }
@@ -227,7 +234,12 @@ export function draftRecap(entries: RecapEntry[], name?: NameOf): string[] {
   itemLines(items, lines, name);
   itemLines(followers, lines, name, "follower");
   poolLines(pools, lines);
+  awardLines(awards, lines);
   return lines;
+}
+
+function awardLines(awards: string[], lines: string[]) {
+  if (awards.length) lines.push(`Bonus XP: ${awards.join(", ")}.`);
 }
 
 function itemLines(items: string[], lines: string[], name?: NameOf, noun = "item") {

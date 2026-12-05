@@ -336,6 +336,19 @@ export const Objective = z.object({
 export type Objective = z.infer<typeof Objective>;
 export const Objectives = z.array(Objective).max(MAX_OBJECTIVES);
 
+// XP the GM gave one Agent outside END SESSION (Core p.321: "whenever you want"; rules-flow.md §11.210). `session` is the
+// number of the session it counts toward: the open one, else the last played, or null before the first.
+export const MAX_XP_AWARD = 100;
+export const MAX_XP_REASON = 100;
+export const XpAward = z.object({
+  amount: z.number().int().min(1).max(MAX_XP_AWARD),
+  reason: z.string().trim().max(MAX_XP_REASON).default(""),
+  session: z.number().int().nullable(),
+  at: z.iso.datetime({ offset: true }),
+});
+export type XpAward = z.infer<typeof XpAward>;
+export const XpAwards = z.array(XpAward);
+
 // Glory: max(6, players + 2) (p.164). Ruin: 2 × players (p.320).
 export const poolMax = (pool: Pool, players: number) =>
   pool === "glory" ? Math.max(6, players + 2) : Math.max(1, players * 2);
@@ -356,6 +369,7 @@ export const Character = z.object({
   // `xp` at the group's last Ascension, so 100 XP "in the current Tier" (Core p.147) is `xp - xpAtAscension`.
   xpAtAscension: z.number().int(),
   ascensionPackageWaived: z.boolean(), // the GM waived this Ascension's package (Core p.148 step 2)
+  xpAwards: XpAwards, // oldest first; blanked for every other player (toPlayerView)
   conditions: z.array(z.string()),
   detail: CharacterDetail,
   objectives: z.array(Objective), // blanked for every other player (toPlayerView)
@@ -724,7 +738,7 @@ const lostAt = (points: number) => (corruptionLevel(points).chaosSpawn ? CHAOS_S
 
 // What one player's phone gets (null: a player without a character). Players see who's at the table but not the GM's
 // invite links (each one is a way in), nor another Agent's objectives, Corruption or mutations, nor the GM's Ruin (docs/rules-flow.md
-// §11.58).
+// §11.58), nor why another Agent was given XP (a reason can name a secret objective, §11.210).
 export const toPlayerView = (s: LiveState, characterId: string | null): LiveState => ({
   ...s,
   campaign: { ...s.campaign, ruin: 0 },
@@ -735,6 +749,7 @@ export const toPlayerView = (s: LiveState, characterId: string | null): LiveStat
       : {
           ...c,
           objectives: [],
+          xpAwards: [],
           // The points stay the GM's; being Lost (p.286) is plain to the table, so it still shows.
           stats: { ...c.stats, corruption: lostAt(c.stats.corruption), mutations: c.stats.mutations.map(unseen) },
         },

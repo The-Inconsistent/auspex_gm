@@ -4,7 +4,7 @@ import {
   MAX_TIER,
   ascensionGroup,
   poolMax,
-  rankOf,
+  xpNotices,
   type Action,
   type ActionResult,
   type Pool,
@@ -40,7 +40,7 @@ export type CampaignAction = Extract<
 >;
 
 // Every character in table order, for the Ascension rules (ascensionGroup).
-async function charactersOf(tx: Tx, campaignId: string) {
+export async function charactersOf(tx: Tx, campaignId: string) {
   const rows = await tx
     .select()
     .from(character)
@@ -191,16 +191,7 @@ export async function applyCampaignAction(
         .update(character)
         .set({ xp: sql`${character.xp} + ${a.xp}` })
         .where(eq(character.campaignId, cid));
-      // Rank follows the XP earned, +1 per 40 to a maximum of 3 (Core p.146), and is nobody's decision, so the GM is
-      // only told. Ascending is the group's (Core pp.147–148, §11.66), so it's an offer, never automatic.
-      const tier = await campaignTier(tx, cid);
-      const risen = before.filter((c) => rankOf(c.xp + a.xp) > rankOf(c.xp));
-      const { group, short } = ascensionGroup(before, tier, a.xp);
-      const ready = group.length > 0 && tier < MAX_TIER && !short.length;
-      const notices = [
-        ...risen.map((c) => `${c.name} reached Rank ${rankOf(c.xp + a.xp)} (Core p.146)`),
-        ...(ready ? [`Everyone has earned ${ASCENSION_XP} XP in Tier ${tier}: the group may Ascend (Core p.147)`] : []),
-      ];
+      const notices = xpNotices({ characters: before, tier: await campaignTier(tx, cid), award: () => a.xp });
       return notices.length ? { ok: true, notices } : { ok: true };
     }
 

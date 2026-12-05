@@ -140,3 +140,31 @@ test("allies and given NPCs read apart from the Threats, with names and without"
     "Take Vigil back",
   );
 });
+
+test("an XP award to one Agent: its label, and its recap line before the session's XP (§11.210)", () => {
+  assert.equal(
+    label({ type: "character.awardXp", id, amount: 4, reason: "cracked the cipher" }),
+    "+4 XP to Brother A · cracked the cipher",
+  );
+  assert.equal(label({ type: "character.awardXp", id, amount: 2 }), "+2 XP to Brother A");
+  const lines = draftRecap(
+    [
+      e({ type: "character.awardXp", id, amount: 4, reason: "cracked the cipher" }),
+      e({ type: "character.awardXp", id, amount: 1 }, { undoneBy: id }),
+      e({ type: "session.end", xp: 10 }),
+    ],
+    nameOf,
+  );
+  assert.deepEqual(lines, ["Bonus XP: Brother A +4 (cracked the cipher).", "10 XP awarded."]);
+});
+
+test("an XP award is 1 to 100 XP, never negative (Core p.146, §11.210)", () => {
+  const ok = (a: object) => Action.safeParse({ type: "character.awardXp", id, ...a }).success;
+  assert.ok(ok({ amount: 1 }));
+  assert.ok(ok({ amount: 100, reason: "x".repeat(100) }));
+  assert.ok(!ok({ amount: 0 }));
+  assert.ok(!ok({ amount: -4 }));
+  assert.ok(!ok({ amount: 101 }));
+  assert.ok(!ok({ amount: 2.5 }));
+  assert.ok(!ok({ amount: 4, reason: "x".repeat(101) }));
+});

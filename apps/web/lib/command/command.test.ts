@@ -66,6 +66,7 @@ const s: LiveState = {
       xpSpent: 0,
       xpAtAscension: 0,
       ascensionPackageWaived: false,
+      xpAwards: [],
       conditions: [],
       detail: CharacterDetail.parse({}),
       objectives: [],
