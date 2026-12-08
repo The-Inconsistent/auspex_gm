@@ -2,8 +2,10 @@ import type { StaticImageData } from "next/image";
 
 import type { Character, Combatant } from "@wg/shared";
 
+import canoptekAccelerator from "@/assets/ops/canoptek-circle/canoptek-macrocyte-accelerator.webp";
 import canoptekReanimator from "@/assets/ops/canoptek-circle/canoptek-macrocyte-reanimator.webp";
 import canoptekTombCrawler from "@/assets/ops/canoptek-circle/canoptek-tomb-crawler.webp";
+import geomancer from "@/assets/ops/canoptek-circle/geomancer.webp";
 import aegisVeteran from "@/assets/ops/dw/deathwatch-aegis-veteran.webp";
 import blademasterVeteran from "@/assets/ops/dw/deathwatch-blademaster-veteran.webp";
 import bombardVeteran from "@/assets/ops/dw/deathwatch-bombard-veteran.webp";
@@ -35,6 +37,7 @@ import yaegirWarrior from "@/assets/ops/hernkyn-yaegirs/yaegir-warrior.webp";
 // ponytail: GW's copyrighted photos ship as static assets: hashed URLs nobody guesses, but not seat-gated like book
 // content (CLAUDE.md); serve them through an authenticated api route if the repo or app ever opens up.
 export const PORTRAITS = {
+  "canoptek-macrocyte-accelerator": canoptekAccelerator,
   "canoptek-macrocyte-reanimator": canoptekReanimator,
   "canoptek-tomb-crawler": canoptekTombCrawler,
   "deathwatch-aegis-veteran": aegisVeteran,
@@ -48,6 +51,7 @@ export const PORTRAITS = {
   "deathwatch-horde-slayer-veteran": hordeSlayerVeteran,
   "deathwatch-marksman-veteran": marksmanVeteran,
   "deathwatch-watch-sergeant": watchSergeant,
+  geomancer,
   "kommando-bomb-squig": kommandoBombSquig,
   "kommando-boss-nob": kommandoBossNob,
   "kommando-boy": kommandoBoy,
@@ -83,6 +87,10 @@ const THREAT_PORTRAITS: Record<string, PortraitSlug> = {
   "canoptek-reanimator": "canoptek-macrocyte-reanimator",
   // The name "Canoptek Tomb Crawler" slugs to this (threatSlug); a renamed or clashing one gets no picture.
   "custom-canoptek-tomb-crawler": "canoptek-tomb-crawler",
+  // No book has a Macrocyte; the table's Macrocytes stand in for Plasmacytes (Threat Assessment p.153).
+  "canoptek-plasmacyte": "canoptek-macrocyte-accelerator",
+  // The Canoptek Circle's Cryptek, a custom Threat built on the Technomancer (named "Geomancer").
+  "custom-geomancer": "geomancer",
   // The Long Vigil's boss, a custom Adversary (named "Nekrosor Ammentar").
   "custom-nekrosor-ammentar": "nekrosor-ammentar",
   // The Kommando specialists, made as custom threats in The Long Vigil (named "Kommando Comms Boy" and so on).
