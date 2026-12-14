@@ -125,6 +125,8 @@ export interface RoomEntry {
   revealedAt?: string;
   /** The codex pack entry it was made from (house decision #97), which the import checks is served. */
   source?: { entity: string; key: string };
+  /** The character of this document it follows (house decision #229): GIVE (rules-flow §11.208). */
+  follows?: string;
 }
 /** An item an Agent carries (InconsisTable's house decision #95): a wargear entry by key, or a name written by hand. */
 export interface RoomItem {
@@ -410,8 +412,18 @@ export function buildRoomDocument(
   // ── characters ──
 
   const quests: RoomEntry[] = [];
+  // A character's XP awards (rules-flow §11.210), as lines of the GM's notes of the session each counts toward, until
+  // the platform keeps them (InconsisTable's #326). The XP itself is in the character's total.
+  const awards = new Map<number, { path: string; line: string }[]>();
   const actors = exported.characters.map((ch, i): RoomActor => {
     const at = `characters.${i}`;
+    ch.xpAwards.forEach((a, j) => {
+      const line = `XP award: ${ch.name} +${a.amount}${a.reason ? `: ${a.reason}` : ""}`;
+      const session = c.sessions.find((s) => s.number === a.session);
+      if (session)
+        awards.set(session.number, [...(awards.get(session.number) ?? []), { path: `${at}.xpAwards.${j}`, line }]);
+      else note(`${at}.xpAwards.${j}`, "an XP award before the first session");
+    });
     const s = ch.stats;
     const fields: Fields = { name: ch.name, xp: ch.xp };
     for (const d of DETAIL) if (ch.detail[d]) fields[`detail.${d}`] = ch.detail[d];
@@ -662,6 +674,8 @@ export function buildRoomDocument(
     const fields: Fields = {};
     const lines = [];
     if (n.attitude !== "neutral") fields.attitude = n.attitude;
+    // FIGHTS AS (§11.208): no value is a Threat, the default.
+    if (n.fightsAs !== "threat") fields.fightsAs = n.fightsAs;
     if (n.role) fields.role = plain(`${p}.role`, n.role, CODEX.kinds.npc.fields.role.maxLength);
     const src = n.statSource;
     if (src.kind === "bestiary" && packOf(src.threatId).held) fields.stats = src.threatId;
@@ -696,6 +710,8 @@ export function buildRoomDocument(
       fields: nonEmpty(fields),
       ...reader(n.revealed),
       ...picture(p, n),
+      // GIVE (§11.208): the Agent it was given to.
+      ...(n.followsId !== null && { follows: ref(`${p}.followsId`, n.followsId, characters) }),
     });
   });
 
@@ -977,10 +993,20 @@ export function buildRoomDocument(
       if (!startedAt) note(`${p}.startedAt`, "a session time that does not read");
       if (!running && !endedAt) note(`${p}.endedAt`, "a session time that does not read");
       if (running && s.xp) note(`${p}.xp`, "the XP of a session running at export");
+      // The GM's notes, then the session's XP awards while they fit; one past the cap is left out, not the document.
+      let gmNotes = s.notes ? linked(`${p}.notes`, s.notes, CAPS.sessionText) : "";
+      for (const a of awards.get(s.number) ?? []) {
+        const next = gmNotes ? `${gmNotes}\n\n${a.line}` : a.line;
+        if (next.length > CAPS.sessionText) note(a.path, "an XP award past the session notes' length");
+        else {
+          gmNotes = next;
+          note(a.path, "an XP award to one Agent", "gm notes");
+        }
+      }
       return {
         ...(s.title && { title: fit(`${p}.title`, s.title.trim(), CAPS.sessionTitle) }),
         ...(s.recap && { recap: linked(`${p}.recap`, s.recap, CAPS.sessionText) }),
-        ...(s.notes && { notes: linked(`${p}.notes`, s.notes, CAPS.sessionText) }),
+        ...(gmNotes && { notes: gmNotes }),
         ...(startedAt && { startedAt }),
         ...(endedAt && { endedAt }),
         ...(!running && s.xp > 0 && { award: s.xp }),

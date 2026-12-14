@@ -77,6 +77,7 @@ const ID = {
   picture: id(30),
   session: id(40),
   running: id(41),
+  medic: id(42),
   nowhere: id(99),
 } as const;
 const threatPack = buildPack().pack;
@@ -151,6 +152,12 @@ const exported = PortExport.parse({
       traumatic: 1,
       xp: 12,
       conditions: ["Bleeding", "Hindered (2)", "Pinned (2)", "Glowing"],
+      // Awards to this Agent alone (§11.210): one in each session, and one made before the first.
+      xpAwards: [
+        { amount: 3, reason: "Held the stair", session: 1, at: "2026-01-01T21:00:00.000Z" },
+        { amount: 1, session: 2, at: "2026-01-07T20:00:00.000Z" },
+        { amount: 2, reason: "Read the oath", session: null, at: "2025-12-30T10:00:00.000Z" },
+      ],
       // The file's Ascension bookkeeping, which CampaignExport does not parse.
       xpAtAscension: 8,
       ascensionPackageWaived: true,
@@ -235,6 +242,9 @@ const exported = PortExport.parse({
         revealed: true,
         imageId: ID.picture,
         imageRevealed: true,
+        // Given to Ash (GIVE, §11.208).
+        fightsAs: "follower",
+        followsId: ID.ash,
       },
       {
         id: ID.quill,
@@ -247,6 +257,14 @@ const exported = PortExport.parse({
         attitude: "friendly",
         factionId: ID.nowhere,
         statSource: { kind: "bestiary", threatId: "custom-scrap-thrall" },
+        fightsAs: "ally",
+      },
+      // Built from an Archetype (§11.209), and given to an Agent the file does not hold.
+      {
+        id: ID.medic,
+        name: "Field Medic",
+        statSource: { kind: "archetype", archetypeId: "sister-hospitaller" },
+        followsId: ID.nowhere,
       },
     ],
     handouts: [
@@ -477,17 +495,18 @@ test("the room: name, next session, Tier, pools, and the versions it expects", (
   );
   assert.ok(!official.document.expects.packs.some((p) => p.slug === CATALOGUE_PACKS.homebrew.slug));
   // Each session with its dates and award (InconsisTable's house decision #181); one still running at export comes
-  // back ended then, with no award (#182), and none is abandoned (rules-flow §11.202).
+  // back ended then, with no award (#182), and none is abandoned (rules-flow §11.202). An award to one Agent is a line
+  // of the GM's notes of the session it counts toward (§11.210, §11.211).
   assert.deepEqual(document.sessions, [
     {
       title: "First bell",
       recap: `Met @[Deacon Rell](${ID.rell}) and @[npc:${ID.nowhere}].`,
-      notes: "Slow.",
+      notes: "Slow.\n\nXP award: Ash Vey +3: Held the stair",
       startedAt: "2026-01-01T19:00:00.000Z",
       endedAt: "2026-01-01T23:00:00.000Z",
       award: 10,
     },
-    { startedAt: "2026-01-07T19:00:00.000Z", endedAt: "2026-01-08T00:00:00.000Z" },
+    { notes: "XP award: Ash Vey +1", startedAt: "2026-01-07T19:00:00.000Z", endedAt: "2026-01-08T00:00:00.000Z" },
   ]);
   assert.deepEqual(
     document.images.map((p) => p.id),
@@ -556,7 +575,14 @@ test("factions, NPCs, places, handouts and items", () => {
     fields: { stance: "rival", keywords: ["CHOIR", "BRASS"] },
   });
   const rell = entry(ID.rell);
-  assert.deepEqual(rell.fields, { attitude: "hostile", role: "Cantor", stats: BOOK_THREAT, faction: ID.choir });
+  assert.deepEqual(rell.fields, {
+    attitude: "hostile",
+    fightsAs: "follower",
+    role: "Cantor",
+    stats: BOOK_THREAT,
+    faction: ID.choir,
+  });
+  assert.equal(rell.follows, ID.ash);
   assert.equal(rell.gmNotes, `Sworn to @[The Brass Choir](${ID.choir}).\n\nSecrets: He cracked the bell.`);
   assert.deepEqual([rell.visibility, rell.imageId, rell.imageRevealed], ["party", ID.picture, true]);
   // A Quick NPC names its Tier's row, with the specialty (p.326, §11.197); neutral is left unset.
@@ -564,7 +590,13 @@ test("factions, NPCs, places, handouts and items", () => {
   assert.deepEqual(quill.fields, { quick: "quick.t2", specialty: "awareness", specialtyDice: 6 });
   assert.equal(quill.gmNotes, undefined);
   assert.equal(quill.visibility, undefined);
-  assert.deepEqual(entry(ID.herald).fields, { attitude: "friendly", stats: "custom-scrap-thrall" });
+  assert.deepEqual(entry(ID.herald).fields, { attitude: "friendly", fightsAs: "ally", stats: "custom-scrap-thrall" });
+  // A Threat by default writes no FIGHTS AS; an Archetype's build is a note line (§11.209); a GIVE to an Agent the
+  // file lacks is reported.
+  const medic = entry(ID.medic);
+  assert.deepEqual([medic.fields, medic.follows], [undefined, undefined]);
+  assert.equal(medic.gmNotes, "Stat block: the sister-hospitaller Archetype's suggested build (Core p.326)");
+  assert.equal(entry(ID.quill).follows, undefined);
 
   const hive = entry(ID.hive);
   // The place's hazards as rows (house decision #89): a book one from its hazard entry, a hand-made one by its words.
@@ -811,7 +843,10 @@ test("the report counts exactly what the file has that the document holds no str
     "left out: a hand-made weapon's profile: its name is carried": stats.weapons.length,
     "left out: a hazard Test's purpose": 1,
     "left out: a hazard its place no longer lists": 1,
-    "left out: a link to an entry not in the file": 2,
+    "gm notes: a stat block built from an Archetype": 1,
+    "gm notes: an XP award to one Agent": 2,
+    "left out: a link to an entry not in the file": 3,
+    "left out: an XP award before the first session": 1,
     "left out: a picture the file could not read": 1,
     "left out: a portrait bundled with this app": 1,
     "left out: a requisition this session": 1,
@@ -900,6 +935,17 @@ test("a text over the platform's cap refuses the document, with the export path"
   assert.throws(
     () => buildRoomDocument(spend, { reworded }),
     (e) => e instanceof Refusal && e.path === "codex.adventures.0.beats.1.spends.0.name",
+  );
+});
+
+test("an XP award past a session's notes' length is reported, not the document refused", () => {
+  const full = structuredClone(exported);
+  full.codex.sessions[0]!.notes = "n".repeat(CAPS.sessionText - 10);
+  const out = buildRoomDocument(full, { reworded });
+  assert.equal(out.document.sessions[0]!.notes, "n".repeat(CAPS.sessionText - 10));
+  assert.ok(
+    out.report.some((r) => r.path === "characters.0.xpAwards.0" && r.to === "left out"),
+    "the award is left out",
   );
 });
 

@@ -1544,6 +1544,13 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
        decision #92). INCOMING therefore says the GM has the ally's Resilience. In a room with no GM, every player
        sees every Threat's `party` fields, since there they run the fight.
      - **An ally's Critical Hit earning Glory** (p.198) has no platform mechanism yet and stays the GM's.
+     - **The room converter** writes a given NPC's `followsId` as the entry's `follows` (a GIVE to an Agent the file
+       lacks is reported), and FIGHTS AS as its field when it is not Threat. Fights are not in a room document, so an
+       ally on a running fight and who runs it stay behind. An Archetype NPC is still a GM notes line, until
+       InconsisTable's #323. An XP award to one Agent (§11.210) becomes a line of the GM's notes of the session it
+       counts toward ("XP award: Ash Vey +3: Held the stair"), each one reported, until InconsisTable's #326. A room
+       actor has no notes, and a session's notes are the GM's on both sides. An award made before the first session,
+       or past the notes' 10,000 characters, is reported as left out. The total XP travels as before.
      *User ruling on the stat block, 2026-12-14; the rest follows InconsisTable's house decisions as issue #374 maps
      them.*
 
