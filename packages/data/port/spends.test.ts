@@ -5,6 +5,7 @@ import {
   ATTRIBUTES,
   CharacterStats,
   deriveStats,
+  allyDetermination,
   isExhausted,
   isGone,
   MAX_PENDING_SPENDS,
@@ -15,7 +16,9 @@ import {
   SPEND_KINDS,
   type Character,
 } from "@wg/shared";
+import { threats } from "../index.ts";
 import { loadEngine, type Compiled } from "./engine.ts";
+import { buildPack } from "./pack.ts";
 import { buildRuleset, idOf } from "./ruleset.ts";
 
 // The spends (InconsisTable's house decision #84) against this repo's spendCost and spend.actions.ts: what each costs,
@@ -66,7 +69,9 @@ test("every ask clears when a session starts or ends, a fight's when it ends", (
         [
           "sessionStart",
           "sessionEnd",
-          ...(["seize", "aware", "determination", "manifest"].includes(s.id) ? ["encounterEnd"] : []),
+          ...(["seize", "aware", "determination", "manifest", "allyDamage", "allyDetermination"].includes(s.id)
+            ? ["encounterEnd"]
+            : []),
         ],
         s.id,
       );
@@ -177,3 +182,36 @@ test("Determination turns min(Icons, Wounds) into Shock through convert, refused
     }
   assert.ok(n.converted > 0 && n.refused > 0, JSON.stringify(n));
 });
+
+// An ally's asks (rules-flow §11.208, §11.211): only on the party side, and its printed Determination roll for 1 Glory
+// exactly where allyDetermination offers one, for every bestiary block whose line the pack carries.
+test(
+  "an ally asks Glory damage, Seize and AWARE on the Agents' side, and its paid roll where it beats Toughness",
+  { skip },
+  () => {
+    const r = RULESETS[0]!;
+    const compiled = engine!.compileRuleset(r);
+    if (!compiled.ok) assert.fail("compiles");
+    const n = { offered: 0, closed: 0, notCarried: 0 };
+    for (const e of buildPack().pack.entries.filter((x) => x.type === "threat")) {
+      const t = threats.get(e.key)!;
+      const at = (party: boolean, wounds = 1) =>
+        engine!.actorScope({
+          fields: e.body,
+          resources: { wounds },
+          ctx: { self: "a", fight: { in: true, party, barred: true } },
+        });
+      const paid = allyDetermination(t).paid !== null;
+      const offered = ev(spendOf(r, "allyDetermination").if!, at(true)) as boolean;
+      // The pack carries the printed roll only for the plain "Spend N Ruin to roll Nd6" (pack.ts): the GM has the rest.
+      if ("determination.pool" in e.body) assert.equal(offered, paid, e.key);
+      else assert.equal(offered, false, e.key);
+      n[offered ? "offered" : "determination.pool" in e.body ? "closed" : "notCarried"]++;
+      assert.equal(ev(spendOf(r, "allyDetermination").if!, at(true, 0)), false, `${e.key}: no Wounds to turn`);
+      for (const id of ["allyDetermination", "allyDamage", "seize", "aware"])
+        assert.equal(ev(spendOf(r, id).if!, at(false)), false, `${e.key}: ${id} on the Threats' side`);
+      for (const id of ["allyDamage", "seize", "aware"]) assert.equal(ev(spendOf(r, id).if!, at(true)), true, id);
+    }
+    assert.ok(n.offered > 0 && n.closed > 0, JSON.stringify(n));
+  },
+);

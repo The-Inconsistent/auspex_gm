@@ -163,6 +163,9 @@ export const TERMS = {
   turn: { en: { one: "Turn", other: "Turns" } },
   character: { en: { one: "Agent", other: "Agents" }, vi: "đặc vụ" },
   creature: { en: { one: "Threat", other: "Threats" }, vi: "mối đe dọa" },
+  // ALLIES and FOLLOWER (rules-flow §11.208); the platform's Vietnamese, "đồng minh" and "tùy tùng", is this app's.
+  ally: { en: { one: "ally", other: "allies" } },
+  follower: { en: { one: "follower", other: "followers" } },
   mob: { en: { one: "Mob", other: "Mobs" } },
   scene: { en: { one: "scene", other: "scenes" } },
   mission: { en: { one: "mission", other: "missions" } },
@@ -202,7 +205,8 @@ export function buildWorld(look = readLook()) {
   return {
     id: "wrath-and-glory",
     // 0.1.2: the platform's picks of #296 and #297 (the platform's #235), the side colours, and the terms (its #159).
-    version: "0.1.2",
+    // 0.1.3: the ally and the follower (its #322; rules-flow §11.208).
+    version: "0.1.3",
     core: buildRuleset().core,
     name: "Imperial Manuscript",
     theme: {

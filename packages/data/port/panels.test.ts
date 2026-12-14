@@ -38,13 +38,22 @@ test("the combat options list every combat action once, in Auspex's groups, for 
 });
 
 test("the phone's Turn draws every panel, and the attack and the power only where the build gives them", () => {
+  type Rows = { phoneTurn: { widget: string; variant?: string }[] };
   for (const r of [buildRuleset(), buildRuleset({ builder: "ledger" })]) {
-    const turn = (r.layout as { agent: { phoneTurn: { widget: string; variant?: string }[] } }).agent.phoneTurn;
-    const panels = (r as unknown as { panels: { id: string }[] }).panels;
+    const layout = r.layout as { agent: Rows; threat: Rows };
+    const turn = layout.agent.phoneTurn;
+    const panels = (r as unknown as { panels: { id: string; entities: string[] }[] }).panels;
+    const of = (entity: string) => panels.filter((p) => p.entities.includes(entity)).map((p) => p.id);
     assert.deepEqual(
       turn.filter((w) => w.widget === "panel").map((w) => w.variant),
-      panels.map((p) => p.id),
+      of("agent"),
     );
+    // An ally's (§11.211): its panels, then its asks; no attack guide, which a player's copy cannot count.
+    assert.deepEqual(of("threat"), ["ambushed", "allyIncoming"]);
+    assert.deepEqual(layout.threat.phoneTurn, [
+      ...of("threat").map((variant) => ({ widget: "panel", variant })),
+      { widget: "spends" },
+    ]);
     const strikes = turn.filter((w) => w.widget === "strike").map((w) => w.variant);
     assert.deepEqual(strikes, r.version.startsWith("0.2.") ? ["agentAttackTold", "power"] : [], r.version);
   }
