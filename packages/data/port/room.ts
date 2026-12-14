@@ -34,23 +34,6 @@ import { buildRuleset, CODEX, COUNTED_KINDS, idOf, itemKindOf, RATED } from "./r
 import { buildWorld, HANDOUT_DEFAULT_HEADER, HANDOUT_LAYOUT } from "./world.ts";
 
 /**
- * The export as the converter reads it. This app's file also carries each character's Ascension bookkeeping (the state
- * row `exportCampaign` spreads), which `CampaignExport` does not parse: where the next Ascension counts from and
- * whether the GM waived its package (state.ts, Core pp.147-148). A file without them reads as before.
- */
-export const PortExport = CampaignExport.extend({
-  characters: z
-    .array(
-      CampaignExport.shape.characters.element.extend({
-        xpAtAscension: z.number().int().min(0).optional(),
-        ascensionPackageWaived: z.boolean().optional(),
-      }),
-    )
-    .max(50),
-});
-export type PortExport = z.infer<typeof PortExport>;
-
-/**
  * The platform's caps the converter holds texts and lists to (core-schema's `ROOM_LIMITS`, `CodexTitle`, `CodexText`,
  * `HandoutHeader`, `SessionTitle`, `NextSessionPlace`, `LedgerBuildText`, prep.ts), retyped since that repo is loaded only
  * at run time; room.test.ts holds them equal to it.
@@ -200,6 +183,38 @@ const isoOf = (s: string | null) => {
   const d = s === null ? null : new Date(s);
   return d && !Number.isNaN(d.getTime()) ? d.toISOString() : null;
 };
+
+const Codex = CampaignExport.shape.codex;
+const Adventure = Codex.shape.adventures.element;
+/**
+ * The export as the converter reads it. This app's file also carries each character's Ascension bookkeeping (the state
+ * row `exportCampaign` spreads), which `CampaignExport` does not parse: where the next Ascension counts from and
+ * whether the GM waived its package (state.ts, Core pp.147-148). A file without them reads as before. A scene's GM
+ * notes are read up to the platform's `CAPS.text`, past this app's own 5,000: its save and import refuse longer
+ * ones, but a live database holds some written outside the app, and the platform takes them whole.
+ */
+export const PortExport = CampaignExport.extend({
+  characters: z
+    .array(
+      CampaignExport.shape.characters.element.extend({
+        xpAtAscension: z.number().int().min(0).optional(),
+        ascensionPackageWaived: z.boolean().optional(),
+      }),
+    )
+    .max(50),
+  codex: Codex.extend({
+    adventures: z
+      .array(
+        Adventure.extend({
+          beats: z
+            .array(Adventure.shape.beats.element.extend({ gmNotes: z.string().max(CAPS.text).default("") }))
+            .max(500),
+        }),
+      )
+      .max(200),
+  }),
+});
+export type PortExport = z.infer<typeof PortExport>;
 
 /** A Test as a GM notes line: what it rolls, its DN, who, and the GM's plan for it. */
 function describeTest(t: BeatTest): string {
@@ -880,7 +895,14 @@ export function buildRoomDocument(
     lines: { path: string; reason: string; line: string }[],
   ): Prep | undefined {
     const prep: Prep = { roster: [], tests: [], pools: [], exits: [], reveals: [] };
-    const label = (path: string, text: string) => (text ? plain(path, text, CAPS.lineLabel) : undefined);
+    // A line's words: its label, or over the platform's 80 (this app takes 100) its note, so the line still shows.
+    const named = (path: string, text: string, what: string) => {
+      const words = text ? plain(path, text, CAPS.lineNote) : "";
+      if (!words) return {};
+      if (words.length <= CAPS.lineLabel) return { label: words };
+      note(path, `${what} over 80 characters, as its note`, "gm notes");
+      return { note: words };
+    };
 
     b.encounter.forEach((x, j) => {
       const p = `${bp}.encounter.${j}`;
@@ -892,7 +914,7 @@ export function buildRoomDocument(
       const options = [...x.profiles.map(idOf), ...(x.scale ? ["scaled"] : [])];
       prep.roster.push({
         id: `roster-${j}`,
-        ...(x.label && { label: label(`${p}.label`, x.label) }),
+        ...named(`${p}.label`, x.label ?? "", "an encounter line's label"),
         pack: slug ?? threatPack.id,
         key: x.threatId,
         count: mob ? 1 : x.count,
@@ -954,7 +976,7 @@ export function buildRoomDocument(
     const pool = (pool: string, amount: number, text: string, path: string, name?: string) =>
       prep.pools.push({
         id: `pool-${prep.pools.length}`,
-        ...(name && { label: label(`${path}.name`, name) }),
+        ...named(`${path}.name`, name ?? "", "a pool spend's name"),
         pool,
         amount,
         text: plain(`${path}.text`, text, CAPS.poolText),
