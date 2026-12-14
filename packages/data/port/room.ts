@@ -360,8 +360,8 @@ export function buildRoomDocument(
     });
   const linked = (path: string, text: string, max: number = CAPS.text) => fit(path, mentions(path, text, true), max);
   const plain = (path: string, text: string, max: number) => fit(path, mentions(path, text, false), max);
-  const title = (path: string, text: string) => {
-    const t = plain(path, text, CAPS.title).trim();
+  const title = (path: string, text: string, max: number = CAPS.title) => {
+    const t = plain(path, text, max).trim();
     if (!t) throw new Refusal(path, "an entry needs a title");
     return t;
   };
@@ -557,10 +557,18 @@ export function buildRoomDocument(
           reason: "an objective rolled for the session",
           line: "Rolled for the session on the Faction's table",
         });
+      // An objective may run to 500 characters here and a title to 200 there: a longer one is cut at a word for its
+      // title, and its whole text is the quest's body, which the same player reads.
+      const text = title(`${p}.text`, o.text, CAPS.text);
+      const long = text.length > CAPS.title;
+      if (long) note(`${p}.text`, "an objective longer than a title: cut there, whole in its body", "as written");
+      const head = text.slice(0, CAPS.title - 1);
+      const word = head.lastIndexOf(" ");
       quests.push({
         id: uuidOf(`${ch.id}/objective/${j}`),
         kind: "quest",
-        title: title(`${p}.text`, o.text),
+        title: long ? `${(word > CAPS.title / 2 ? head.slice(0, word) : head).trimEnd()}…` : text,
+        ...(long && { body: text }),
         gmNotes: notes(p, "", lines),
         status: o.done ? "done" : "open",
         visibility: "party",
