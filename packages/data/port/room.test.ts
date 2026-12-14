@@ -846,7 +846,7 @@ test("the report counts exactly what the file has that the document holds no str
     "gm notes: a stat block built from an Archetype": 1,
     "gm notes: an XP award to one Agent": 2,
     "left out: a link to an entry not in the file": 3,
-    "left out: an XP award before the first session": 1,
+    "left out: an XP award to no session in the file": 1,
     "left out: a picture the file could not read": 1,
     "left out: a portrait bundled with this app": 1,
     "left out: a requisition this session": 1,

@@ -422,7 +422,8 @@ export function buildRoomDocument(
       const session = c.sessions.find((s) => s.number === a.session);
       if (session)
         awards.set(session.number, [...(awards.get(session.number) ?? []), { path: `${at}.xpAwards.${j}`, line }]);
-      else note(`${at}.xpAwards.${j}`, "an XP award before the first session");
+      // One made before the first session counts toward none (§11.210).
+      else note(`${at}.xpAwards.${j}`, "an XP award to no session in the file");
     });
     const s = ch.stats;
     const fields: Fields = { name: ch.name, xp: ch.xp };
