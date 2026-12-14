@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   BLIGHTED_SOUL,
+  CampaignExport,
   citeLine,
   CharacterStats,
   findMutation,
@@ -940,12 +941,32 @@ test("a text over the platform's cap refuses the document, with the export path"
     () => buildRoomDocument(long, { reworded }),
     (e) => e instanceof Refusal && e.path === "codex.handouts.0.title",
   );
-  const spend = structuredClone(exported);
-  spend.codex.adventures[0]!.beats[1]!.spends[0]!.name = "n".repeat(CAPS.lineLabel + 1);
-  assert.throws(
-    () => buildRoomDocument(spend, { reworded }),
-    (e) => e instanceof Refusal && e.path === "codex.adventures.0.beats.1.spends.0.name",
-  );
+});
+
+test("a scene's GM notes past this app's 5,000 come whole, and a line's words past the platform's 80 are its note", () => {
+  const raw = structuredClone(exported);
+  const notes = "Keep the stair. ".repeat(400).trim(); // 6,399 characters
+  raw.codex.adventures[0]!.beats[1]!.gmNotes = notes;
+  assert.equal(CampaignExport.safeParse(raw).success, false, "this app's own schema refuses them");
+  const long = PortExport.parse(raw);
+  const scene = long.codex.adventures[0]!.beats[1]!;
+  const label = `${"Choir Guards on the stair ".repeat(4)}`.trim();
+  const name = `${"Reinforcements from the nave ".repeat(3)}`.trim();
+  scene.encounter[0]!.label = label;
+  scene.spends[0]!.name = name;
+  const out = buildRoomDocument(long, { reworded });
+  const e = out.document.codex.find((x) => x.id === scene.id)!;
+  assert.ok(e.gmNotes!.startsWith(notes), "the notes whole");
+  assert.equal(e.prep!.roster[0]!.label, undefined);
+  assert.equal(e.prep!.roster[0]!.note, label);
+  const pool = e.prep!.pools.find((x) => x.pool === "ruin" && x.amount === -2)!;
+  assert.equal(pool.label, undefined);
+  assert.equal(pool.note, name);
+  for (const path of ["codex.adventures.0.beats.1.encounter.0.label", "codex.adventures.0.beats.1.spends.0.name"])
+    assert.ok(
+      out.report.some((r) => r.path === path && r.to === "gm notes"),
+      path,
+    );
 });
 
 test("XP awards to one Agent travel as its records, each with the session it counts toward", () => {

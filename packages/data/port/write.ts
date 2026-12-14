@@ -17,7 +17,6 @@ import {
   loadEngine,
   type Problem,
 } from "./engine.ts";
-import { CampaignExport } from "@wg/shared";
 import { buildCodexPack } from "./codex-packs.ts";
 import { buildMutationPack } from "./mutations.ts";
 import { buildCustomThreatPack, buildPack, type LeftOut, type Pack } from "./pack.ts";
@@ -113,7 +112,7 @@ function writeThreatPack(
 if (packOut) writeThreatPack(packOut, buildPack());
 if (custom) {
   const [exportFile, file] = custom as [string, string];
-  const exported = CampaignExport.safeParse(JSON.parse(readFileSync(exportFile, "utf8")));
+  const exported = PortExport.safeParse(JSON.parse(readFileSync(exportFile, "utf8")));
   if (!exported.success)
     refuse(exported.error.issues.map((i) => ({ path: i.path.map(String).join("."), message: i.message })));
   else {
