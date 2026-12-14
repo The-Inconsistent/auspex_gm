@@ -75,6 +75,7 @@ export const CAPS = {
   spawn: 50,
   itemName: 120,
   line: 130,
+  xpAwards: 500,
 } as const;
 
 /** Where something the document holds no structure for went: a GM notes line (or a prepared line's note), ordinary
@@ -151,6 +152,8 @@ export interface RoomActor {
   xpAtAscension?: number;
   packageWaived?: boolean;
   items?: RoomItem[];
+  /** Oldest first; `session` is an index into the document's sessions (InconsisTable's house decision #233). */
+  xpAwards?: { amount: number; reason?: string; session?: number; at: string }[];
 }
 export interface RoomDocument {
   format: "inconsistable-room";
@@ -412,18 +415,23 @@ export function buildRoomDocument(
   // ── characters ──
 
   const quests: RoomEntry[] = [];
-  // A character's XP awards (rules-flow §11.210), as lines of the GM's notes of the session each counts toward, until
-  // the platform keeps them (InconsisTable's #326). The XP itself is in the character's total.
-  const awards = new Map<number, { path: string; line: string }[]>();
+  // The document's sessions are in number order, so a session's index there is its place in this list.
+  const sessionNumbers = c.sessions.map((s) => s.number).sort((x, y) => x - y);
   const actors = exported.characters.map((ch, i): RoomActor => {
     const at = `characters.${i}`;
-    ch.xpAwards.forEach((a, j) => {
-      const line = `XP award: ${ch.name} +${a.amount}${a.reason ? `: ${a.reason}` : ""}`;
-      const session = c.sessions.find((s) => s.number === a.session);
-      if (session)
-        awards.set(session.number, [...(awards.get(session.number) ?? []), { path: `${at}.xpAwards.${j}`, line }]);
-      // One made before the first session counts toward none (§11.210).
-      else note(`${at}.xpAwards.${j}`, "an XP award to no session in the file");
+    // A character's XP awards (rules-flow §11.210) as the platform's records (InconsisTable's house decision #233),
+    // each with the session it counts toward. The XP itself is in the character's total, so a record adds none.
+    // One made before the first session counts toward none on both sides. Past the platform's 500 the oldest go.
+    const over = ch.xpAwards.length - CAPS.xpAwards;
+    const xpAwards = ch.xpAwards.flatMap((a, j) => {
+      if (j < over) {
+        note(`${at}.xpAwards.${j}`, "an XP award past the platform's 500");
+        return [];
+      }
+      const session = a.session === null ? -1 : sessionNumbers.indexOf(a.session);
+      if (a.session !== null && session < 0)
+        note(`${at}.xpAwards.${j}.session`, "an XP award's session not in the file");
+      return [{ amount: a.amount, ...(a.reason && { reason: a.reason }), ...(session >= 0 && { session }), at: a.at }];
     });
     const s = ch.stats;
     const fields: Fields = { name: ch.name, xp: ch.xp };
@@ -573,6 +581,7 @@ export function buildRoomDocument(
       ...(ch.xpAtAscension && { xpAtAscension: ch.xpAtAscension }),
       ...(ch.ascensionPackageWaived && { packageWaived: true }),
       ...(items.length > 0 && { items }),
+      ...(xpAwards.length > 0 && { xpAwards }),
     };
   });
 
@@ -994,20 +1003,10 @@ export function buildRoomDocument(
       if (!startedAt) note(`${p}.startedAt`, "a session time that does not read");
       if (!running && !endedAt) note(`${p}.endedAt`, "a session time that does not read");
       if (running && s.xp) note(`${p}.xp`, "the XP of a session running at export");
-      // The GM's notes, then the session's XP awards while they fit; one past the cap is left out, not the document.
-      let gmNotes = s.notes ? linked(`${p}.notes`, s.notes, CAPS.sessionText) : "";
-      for (const a of awards.get(s.number) ?? []) {
-        const next = gmNotes ? `${gmNotes}\n\n${a.line}` : a.line;
-        if (next.length > CAPS.sessionText) note(a.path, "an XP award past the session notes' length");
-        else {
-          gmNotes = next;
-          note(a.path, "an XP award to one Agent", "gm notes");
-        }
-      }
       return {
         ...(s.title && { title: fit(`${p}.title`, s.title.trim(), CAPS.sessionTitle) }),
         ...(s.recap && { recap: linked(`${p}.recap`, s.recap, CAPS.sessionText) }),
-        ...(gmNotes && { notes: gmNotes }),
+        ...(s.notes && { notes: linked(`${p}.notes`, s.notes, CAPS.sessionText) }),
         ...(startedAt && { startedAt }),
         ...(endedAt && { endedAt }),
         ...(!running && s.xp > 0 && { award: s.xp }),
