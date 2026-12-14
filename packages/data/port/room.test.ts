@@ -495,18 +495,17 @@ test("the room: name, next session, Tier, pools, and the versions it expects", (
   );
   assert.ok(!official.document.expects.packs.some((p) => p.slug === CATALOGUE_PACKS.homebrew.slug));
   // Each session with its dates and award (InconsisTable's house decision #181); one still running at export comes
-  // back ended then, with no award (#182), and none is abandoned (rules-flow §11.202). An award to one Agent is a line
-  // of the GM's notes of the session it counts toward (§11.210, §11.211).
+  // back ended then, with no award (#182), and none is abandoned (rules-flow §11.202).
   assert.deepEqual(document.sessions, [
     {
       title: "First bell",
       recap: `Met @[Deacon Rell](${ID.rell}) and @[npc:${ID.nowhere}].`,
-      notes: "Slow.\n\nXP award: Ash Vey +3: Held the stair",
+      notes: "Slow.",
       startedAt: "2026-01-01T19:00:00.000Z",
       endedAt: "2026-01-01T23:00:00.000Z",
       award: 10,
     },
-    { notes: "XP award: Ash Vey +1", startedAt: "2026-01-07T19:00:00.000Z", endedAt: "2026-01-08T00:00:00.000Z" },
+    { startedAt: "2026-01-07T19:00:00.000Z", endedAt: "2026-01-08T00:00:00.000Z" },
   ]);
   assert.deepEqual(
     document.images.map((p) => p.id),
@@ -844,9 +843,7 @@ test("the report counts exactly what the file has that the document holds no str
     "left out: a hazard Test's purpose": 1,
     "left out: a hazard its place no longer lists": 1,
     "gm notes: a stat block built from an Archetype": 1,
-    "gm notes: an XP award to one Agent": 2,
     "left out: a link to an entry not in the file": 3,
-    "left out: an XP award to no session in the file": 1,
     "left out: a picture the file could not read": 1,
     "left out: a portrait bundled with this app": 1,
     "left out: a requisition this session": 1,
@@ -938,15 +935,25 @@ test("a text over the platform's cap refuses the document, with the export path"
   );
 });
 
-test("an XP award past a session's notes' length is reported, not the document refused", () => {
-  const full = structuredClone(exported);
-  full.codex.sessions[0]!.notes = "n".repeat(CAPS.sessionText - 10);
-  const out = buildRoomDocument(full, { reworded });
-  assert.equal(out.document.sessions[0]!.notes, "n".repeat(CAPS.sessionText - 10));
-  assert.ok(
-    out.report.some((r) => r.path === "characters.0.xpAwards.0" && r.to === "left out"),
-    "the award is left out",
-  );
+test("XP awards to one Agent travel as its records, each with the session it counts toward", () => {
+  // §11.210 and InconsisTable's house decision #233: `session` is an index into the document's sessions, and one made
+  // before the first counts toward none.
+  assert.deepEqual(document.actors[0]!.xpAwards, [
+    { amount: 3, reason: "Held the stair", session: 0, at: "2026-01-01T21:00:00.000Z" },
+    { amount: 1, session: 1, at: "2026-01-07T20:00:00.000Z" },
+    { amount: 2, reason: "Read the oath", at: "2025-12-30T10:00:00.000Z" },
+  ]);
+  assert.equal(document.actors[1]!.xpAwards, undefined);
+  // An award to a session the file lacks keeps its XP record without the link; past the platform's 500 the oldest go.
+  const more = structuredClone(exported);
+  const award = { amount: 1, reason: "", session: 9, at: "2026-01-09T20:00:00.000Z" };
+  more.characters[0]!.xpAwards = Array.from({ length: CAPS.xpAwards + 1 }, () => award);
+  const out = buildRoomDocument(more, { reworded });
+  assert.equal(out.document.actors[0]!.xpAwards!.length, CAPS.xpAwards);
+  assert.deepEqual(out.document.actors[0]!.xpAwards![0], { amount: 1, at: award.at });
+  const reported = out.report.filter((r) => r.path.startsWith("characters.0.xpAwards."));
+  assert.equal(reported.filter((r) => r.reason === "an XP award past the platform's 500").length, 1);
+  assert.equal(reported.filter((r) => r.reason === "an XP award's session not in the file").length, CAPS.xpAwards);
 });
 
 test("a relic's Powers in a few words, or the GM's notes when one is the GM's own or they run long", () => {
