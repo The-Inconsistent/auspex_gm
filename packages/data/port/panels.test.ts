@@ -48,11 +48,10 @@ test("the phone's Turn draws every panel, and the attack and the power only wher
       turn.filter((w) => w.widget === "panel").map((w) => w.variant),
       of("agent"),
     );
-    // An ally's (§11.208): its panels, then its attack and its asks, as Auspex's YOUR FOLLOWER'S TURN.
+    // An ally's (§11.211): its panels, then its asks; no attack guide, which a player's copy cannot count.
     assert.deepEqual(of("threat"), ["ambushed", "allyIncoming"]);
     assert.deepEqual(layout.threat.phoneTurn, [
       ...of("threat").map((variant) => ({ widget: "panel", variant })),
-      { widget: "strike", variant: "threatAttack" },
       { widget: "spends" },
     ]);
     const strikes = turn.filter((w) => w.widget === "strike").map((w) => w.variant);

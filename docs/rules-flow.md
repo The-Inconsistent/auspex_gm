@@ -1529,17 +1529,20 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      - **An ally's asks** are those of `ALLY_SPEND_KINDS`: Glory damage, Seize and AWARE, each only on the party side.
        To them is added the stat block's printed Determination roll for 1 Glory, offered as `allyDetermination` offers
        it: only where it beats Toughness, and only while the ally has Wounds. That ask only takes the Glory. The dice
-       are rolled at the table and the GM turns the Icons into Shock, since a Threat's harm on the platform has no
-       convert. The pack carries the printed roll only for the plain "Spend N Ruin to roll Nd6", so a block worded
+       are rolled at the table and the GM turns the Icons into Shock, since this ruleset's Threat harm profile
+       declares no convert. The pack carries the printed roll only for the plain "Spend N Ruin to roll Nd6", so a block worded
        otherwise ("add 2d6") is the GM's.
      - **The phone of the player who runs an ally** shows INCOMING on a foe's Turn (its Defence and its Toughness dice,
-       with the paid-roll ask), AMBUSHED while it is barred, and on its own Turn its attack guide and its asks, as
-       Auspex's YOUR FOLLOWER'S TURN does.
+       with the paid-roll ask), AMBUSHED while it is barred, and its asks. Unlike Auspex's YOUR FOLLOWER'S TURN, it has
+       no attack guide: a player's copy of a Threat has no Weapon Skill or Ballistic Skill (below), so the guide would
+       count the Default pool. A follower's whole stat block is still on its Agent's FOLLOWERS card (the platform's
+       house decision #231).
      - **A Threat's stat block reaches phones**, as Auspex's FULL sends it (§11.56). The platform sends an actor's
        `party` fields only for a combatant shown in full, so they are now `party`. The exceptions are the fields a
        Threat Profile changes (Strength, Intellect, Willpower, Weapon Skill, Ballistic Skill, Resilience and Resolve)
        and the Resilience worked out from them: the platform keeps a spawn option's effects GM-only (its house
-       decision #92). INCOMING therefore says the GM has the ally's Resilience.
+       decision #92). INCOMING therefore says the GM has the ally's Resilience. In a room with no GM, every player
+       sees every Threat's `party` fields, since there they run the fight.
      - **An ally's Critical Hit earning Glory** (p.198) has no platform mechanism yet and stays the GM's.
      *User ruling on the stat block, 2026-12-14; the rest follows InconsisTable's house decisions as issue #374 maps
      them.*

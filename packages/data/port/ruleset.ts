@@ -390,7 +390,7 @@ const spends = ({ ledger }: { ledger: boolean }) =>
     },
     {
       // An ally's printed Determination roll for 1 Glory (ALLY_PAID_ROLL). The roll is at the table and the GM turns
-      // the Icons into Shock: a Threat's harm has no convert (rules-flow §11.211).
+      // the Icons into Shock: this ruleset's Threat harm profile declares no convert (rules-flow §11.211).
       id: "allyDetermination",
       label: "Paid Determination",
       cost: [{ pool: "glory", amount: "1" }],
@@ -1030,14 +1030,15 @@ function layoutOf({ ledger }: { ledger: boolean }) {
   return {
     // The tracker row of a Threat: its personal Ruin, spent and gained there (p.325). Its class has no tag: the row draws
     // an enum field as one, and the class is the column of the campaign's Tier (rules-flow §11.193).
-    // An ally's rows on the phone of the player who runs it (InconsisTable's house decision #232, rules-flow §11.208):
-    // INCOMING on a foe's Turn, AMBUSHED, and on its own Turn the attack guide and the asks (Auspex's YOUR FOLLOWER'S TURN).
+    // An ally's rows on the phone of the player who runs it (InconsisTable's house decision #232, rules-flow §11.211):
+    // INCOMING on a foe's Turn, AMBUSHED, and its asks. No attack guide: a player's copy has no Weapon Skill or Ballistic
+    // Skill (shownInFull), so `threatAttack` would count the Default pool; the follower's own stat block (FOLLOWERS)
+    // has them.
     threat: {
       sections: [],
       trackerRow: ["res.personalRuin"],
       phoneTurn: [
         ...PANELS.filter((p) => p.entities.includes("threat")).map((p) => ({ widget: "panel", variant: p.id })),
-        { widget: "strike", variant: "threatAttack" },
         { widget: "spends" },
       ],
     },
