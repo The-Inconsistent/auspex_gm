@@ -65,6 +65,7 @@ test("every field has its type, visibility and wording", () => {
     "npc.specialty": ["enum", "gm", "Specialty Skill", null, "Core p.326"],
     "npc.specialtyDice": ["int", "gm", "Specialty dice", null, "Core p.326"],
     "npc.faction": ["entry", "gm", "Faction", "faction", null],
+    "npc.fightsAs": ["enum", "gm", "Fights as", null, null],
     "faction.stance": ["enum", "gm", "Stance", null, null],
     "faction.keywords": ["tags", "gm", "Keywords", null, "Core pp.375-378"],
     "scene.type": ["enum", "gm", "Type", null, null],
@@ -168,6 +169,8 @@ test("a field is party exactly when toPlayerCodex sends its value to a revealed 
           attitude: "hostile",
           statSource: { kind: "bestiary", threatId: "t" },
           factionId,
+          // Not the default, so a copy toPlayerCodex blanks to "threat" reads as not sent.
+          fightsAs: "follower",
           revealed: true,
         }),
         followsId: null,
@@ -187,6 +190,7 @@ test("a field is party exactly when toPlayerCodex sends its value to a revealed 
   const read: Record<string, (c: Codex) => unknown> = {
     "npc.attitude": (c) => c.npcs[0]?.attitude,
     "npc.faction": (c) => c.npcs[0]?.factionId ?? undefined,
+    "npc.fightsAs": (c) => c.npcs[0]?.fightsAs,
     "npc.role": (c) => c.npcs[0]?.role,
     "npc.stats": (c) => {
       const s = c.npcs[0]?.statSource;

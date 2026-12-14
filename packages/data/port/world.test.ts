@@ -174,7 +174,7 @@ test("the World passes InconsisTable's World validator", { skip: noValidator }, 
   assert.ok(!refused.ok && refused.problems.some((p) => p.path === "theme.schemes.light"));
 });
 
-test("the World is 0.1.2", () => assert.equal(world.version, "0.1.2"));
+test("the World is 0.1.3", () => assert.equal(world.version, "0.1.3"));
 
 // ---------- terms (InconsisTable's house decisions #212, #213) ----------
 

@@ -20,6 +20,10 @@ import {
   CodexInput,
   ENDURING_LIFE,
   FactionStance,
+  FightsAs,
+  canBeEnemy,
+  canGive,
+  playerMayRun,
   MAX_FACTION_KEYWORDS,
   MAX_HAZARDS,
   MAX_TABLE_LINES,
@@ -71,6 +75,16 @@ const attrBonus = (a: Attribute) => `${idOf(ATTRIBUTE_NAMES[a])}Bonus`;
 const attrTotal = (a: Attribute) => (a === "S" ? "derived.strengthTotal" : attrPath(a));
 // An unset value reads as 0: a sheet typed by hand rarely fills every Skill and bonus.
 const opt = (path: string) => `(has(${path}) ? ${path} : 0)`;
+// A Threat's printed stat block reaches a phone only for a combatant the GM shows in full, as Auspex's FULL does
+// (toPlayerView, rules-flow §11.56): an ally always is, so the player who runs it reads its numbers (§11.208, §11.211;
+// InconsisTable's house decisions #117, #228). Bars-only and hidden combatants are never sent to a phone. A field a
+// Threat Profile changes stays the GM's: the platform keeps a spawn option's effects GM-only (its house decision #92).
+const shownInFull = <T extends Record<string, object>>(fields: T): T => {
+  const profiled = new Set(SPAWN.options.flatMap((o) => o.effects.map((e) => e.path)));
+  return Object.fromEntries(
+    Object.entries(fields).map(([k, d]) => [k, profiled.has(k) ? d : { visibility: "party", ...d }]),
+  ) as T;
+};
 
 // The additive bonuses of `Mods` (state.ts): the GM types them until entries can carry effects.
 const MODS = {
@@ -293,7 +307,18 @@ const ATTRIBUTE_WORDS = () => Object.fromEntries(ATTRIBUTES.map((a) => [idOf(a),
 // spend kinds (spendCost, spend.ts; spend.actions.ts), each with its cost and what it runs. The dice stay physical.
 const LOST = `${opt("res.corruption")} >= ${CHAOS_SPAWN_AT}`;
 // The spends asked of a running fight: Seize, Aware, Determination and Manifest.
-const FIGHT_ONLY: ReadonlySet<string> = new Set(["seize", "aware", "determination", "manifest"]);
+const FIGHT_ONLY: ReadonlySet<string> = new Set([
+  "seize",
+  "aware",
+  "determination",
+  "manifest",
+  "allyDamage",
+  "allyDetermination",
+]);
+// An ally (a Threat on the Agents' side, rules-flow §11.208) rolls Determination as its Toughness dice free, or its stat
+// block's printed roll for 1 Glory instead of the Ruin it names, offered only when that beats Toughness (allyDetermination,
+// threat.ts). The pack carries the printed roll only when the block prints the plain "Spend N Ruin to roll Nd6".
+const ALLY_PAID_ROLL = `${opt("determination.cost")} == 1 && ${opt("determination.pool")} > ${opt("attr.t")}`;
 const spends = ({ ledger }: { ledger: boolean }) =>
   [
     // Wrath: Reroll Failures (p.164). The reroll is at the table: the app takes the Wrath.
@@ -326,8 +351,10 @@ const spends = ({ ledger }: { ledger: boolean }) =>
       id: "seize",
       label: "Seize the Initiative",
       cost: [{ pool: "glory", amount: "1", byRun: true }],
-      if: "ctx.fight.in",
+      // An Agent is always on the party side; an ally is a Threat there (InconsisTable's house decision #228, §11.208).
+      if: "ctx.fight.in && ctx.fight.party",
       run: [{ primitive: "initiative.sides", op: "seize", input: { id: "ctx.self" } }],
+      entities: ["agent", "threat"],
       cite: "Core p.177",
     },
     {
@@ -335,8 +362,9 @@ const spends = ({ ledger }: { ledger: boolean }) =>
       id: "aware",
       label: "Aware of the ambush",
       cost: [{ pool: "glory", amount: "1", byRun: true }],
-      if: "ctx.fight.barred",
+      if: "ctx.fight.barred && ctx.fight.party",
       run: [{ primitive: "initiative.sides", op: "lift", input: { id: "ctx.self" } }],
+      entities: ["agent", "threat"],
       cite: "Core p.177",
     },
     {
@@ -349,6 +377,26 @@ const spends = ({ ledger }: { ledger: boolean }) =>
       inputs: { icons: { label: "Icons rolled", min: 1, max: "max(1, res.wounds)" } },
       run: [{ primitive: "health.harm", op: "convert", input: { actorId: "ctx.self", amount: "ctx.icons" } }],
       cite: "Core p.196, p.199",
+    },
+    {
+      // Glory for an ally's damage, as an Agent's (p.165, ALLY_SPEND_KINDS, §11.208).
+      id: "allyDamage",
+      label: "Glory damage",
+      cost: [{ pool: "glory", amount: "ctx.damage" }],
+      if: "ctx.fight.party",
+      inputs: { damage: { label: "Damage", min: 1, max: String(MAX_SPEND_AMOUNT) } },
+      entities: ["threat"],
+      cite: "Core p.165",
+    },
+    {
+      // An ally's printed Determination roll for 1 Glory (ALLY_PAID_ROLL). The roll is at the table and the GM turns
+      // the Icons into Shock: a Threat's harm has no convert (rules-flow §11.211).
+      id: "allyDetermination",
+      label: "Paid Determination",
+      cost: [{ pool: "glory", amount: "1" }],
+      if: `ctx.fight.party && res.wounds > 0 && ${ALLY_PAID_ROLL}`,
+      entities: ["threat"],
+      cite: "Core p.196, p.323",
     },
     {
       // Manifest a psychic power: once a Round in a fight, whether or not it succeeds (p.259, rules-flow §11.181); with a
@@ -685,6 +733,27 @@ export const CODEX = {
         specialtyDice: { type: "int", label: "Specialty dice", min: 1, max: 20, visibility: "gm", cite: "Core p.326" },
         // `factionId`: players never receive it (toPlayerCodex).
         faction: { type: "entry", label: "Faction", kind: "faction", visibility: "gm" },
+        // FIGHTS AS (FightsAs, codex.ts; rules-flow §11.208): players never see it. No value is a Threat, the default.
+        fightsAs: {
+          type: "enum",
+          label: "Fights as",
+          values: [...FightsAs.options],
+          labels: capitals(FightsAs.options),
+          visibility: "gm",
+        },
+      },
+      // GIVE and TAKE BACK (§11.208; InconsisTable's house decisions #229, #231): the stat block is what a follower
+      // fields as. A Follower can be given and fights only beside the Agents; an Ally is never given and only the GM runs
+      // it; a Threat may be anything (canGive, canBeEnemy, playerMayRun).
+      follow: {
+        label: "Follows",
+        stats: "stats",
+        category: {
+          field: "fightsAs",
+          give: FightsAs.options.filter(canGive),
+          foe: FightsAs.options.filter(canBeEnemy),
+          playerRuns: FightsAs.options.filter(playerMayRun),
+        },
       },
       // A printed NPC (#325, house decision #97): its name, role and stat block; its faction is the GM's to link, and
       // its printed notes stay in the book (§11.80).
@@ -961,7 +1030,17 @@ function layoutOf({ ledger }: { ledger: boolean }) {
   return {
     // The tracker row of a Threat: its personal Ruin, spent and gained there (p.325). Its class has no tag: the row draws
     // an enum field as one, and the class is the column of the campaign's Tier (rules-flow §11.193).
-    threat: { sections: [], trackerRow: ["res.personalRuin"] },
+    // An ally's rows on the phone of the player who runs it (InconsisTable's house decision #232, rules-flow §11.208):
+    // INCOMING on a foe's Turn, AMBUSHED, and on its own Turn the attack guide and the asks (Auspex's YOUR FOLLOWER'S TURN).
+    threat: {
+      sections: [],
+      trackerRow: ["res.personalRuin"],
+      phoneTurn: [
+        ...PANELS.filter((p) => p.entities.includes("threat")).map((p) => ({ widget: "panel", variant: p.id })),
+        { widget: "strike", variant: "threatAttack" },
+        { widget: "spends" },
+      ],
+    },
     agent: {
       sections: [
         {
@@ -1056,7 +1135,7 @@ function layoutOf({ ledger }: { ledger: boolean }) {
       // The phone's Fight tab on the Agent's Turn (fight.tsx): the panels, the attack and the power (the ledger's, which
       // read the saved build), then the asks.
       phoneTurn: [
-        ...PANELS.map((p) => ({ widget: "panel", variant: p.id })),
+        ...PANELS.filter((p) => p.entities.includes("agent")).map((p) => ({ widget: "panel", variant: p.id })),
         ...(ledger
           ? [
               { widget: "strike", variant: "agentAttackTold" },
@@ -1080,7 +1159,8 @@ const PANELS = [
     id: "ambushed",
     label: "Ambushed",
     cite: "Core pp.176-177",
-    entities: ["agent"],
+    // An ally too: the party's Glory makes it aware (§11.208).
+    entities: ["agent", "threat"],
     when: "ctx.fight.barred",
     lines: [
       { text: "No Turn in Round 1, unless the party pays 1 Glory to make you aware", cite: "Core p.177" },
@@ -1119,6 +1199,37 @@ const PANELS = [
       { label: "Resilience", expr: "derived.resilience", cite: "Core p.192" },
       { label: "Determination dice", expr: "derived.determination", cite: "Core p.196" },
     ],
+  },
+  {
+    // INCOMING on an ally its player runs (incoming.tsx's follower tiles, §11.208): its own Defence and Resilience, and
+    // its Determination, which that player rolls for it.
+    id: "allyIncoming",
+    label: "Incoming",
+    cite: "Core pp.182-183, p.192, p.196",
+    entities: ["threat"],
+    when: "ctx.fight.foeActing",
+    lines: [
+      { text: "It needs Icons up to its Defence to hit, before the cover the GM calls", cite: "Core p.182" },
+      // Its Resilience is the GM's to say: a Threat Profile may change it (shownInFull).
+      {
+        text: "Damage over its Resilience, after AP, is Wounds; equal is 1 Shock: the GM has its Resilience",
+        cite: "Core p.192",
+      },
+      {
+        text: "If it takes Wounds, you roll its Toughness free: tell the GM the Icons, each turns 1 Wound into Shock",
+        cite: "Core p.196",
+      },
+      {
+        text: "Or spend 1 Glory for its stat block's own roll: ask the GM first",
+        when: ALLY_PAID_ROLL,
+        cite: "Core p.323",
+      },
+    ],
+    figures: [
+      { label: "Defence", expr: "derived.defence", cite: "Core p.182" },
+      { label: "Determination dice", expr: opt("attr.t"), cite: "Core p.196" },
+    ],
+    spends: ["allyDetermination"],
   },
   {
     id: "hit",
@@ -1538,8 +1649,9 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
     id: "wrath-and-glory",
     // 0.1.18: the labels a player reads in English and Vietnamese (`labels-vi.ts`, rules-flow §11.205). 0.1.19: the
     // sheet's meanings on tap (`meanings.ts`, §11.206) and the GM's codex, tables and generators in Vietnamese too.
-    // 0.1.20: Corruption and Wealth on the strip, as PARTY's card shows them (§11.207).
-    version: "0.1.20",
+    // 0.1.20: Corruption and Wealth on the strip, as PARTY's card shows them (§11.207). 0.1.21: allies and followers
+    // (the party side, FIGHTS AS, GIVE, an ally's asks and its phone; §11.208, §11.211).
+    version: "0.1.21",
     // The language a label falls back to where a viewer's has none (InconsisTable's house decision #211).
     language: "en",
     // InconsisTable's engine reports no core version yet: the range its samples declare (rules-flow §11.186).
@@ -1625,7 +1737,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
         id: "threat",
         label: "Threat",
         base: "actor",
-        fields: {
+        fields: shownInFull({
           name: { type: "text", label: "Name", visibility: "public" },
           faction: { type: "enum", label: "Faction", values: Threat.shape.faction.options.map(idOf) },
           size: { type: "enum", label: "Size", values: ThreatSize.options.map(idOf), cite: statCite("Size") },
@@ -1698,7 +1810,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
             ...party,
             cite: "Core p.324",
           },
-        },
+        }),
         derived: [
           { id: "maxWounds", label: "Max Wounds", expr: "stat.wounds", cite: "Core p.323" },
           { id: "maxShock", label: "Max Shock", expr: opt("stat.shock"), cite: "Core p.324" },
@@ -1713,7 +1825,8 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
             cite: "Core p.324",
           },
           SUSTAIN_DN,
-        ],
+          // Resilience reads a field a Threat Profile changes (shownInFull), so it stays the GM's.
+        ].map((d) => (d.id === "resilience" ? d : { visibility: "party", ...d })),
       },
       {
         // One printed weapon line of a Threat (its own entry, so the cite is exact). The profile is numbers only.
@@ -2041,7 +2154,8 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
       strategy: "sides",
       // An Agent is on the Agents' side and a Threat on the Threats' (sideOfKind, state.ts).
       sides: [
-        { id: "agents", label: "Agents", entities: ["agent"] },
+        // The party side: a Threat on it is an ally, and its spends are paid in Glory (house decision #228, §11.208).
+        { id: "agents", label: "Agents", entities: ["agent"], party: true },
         { id: "threats", label: "Threats", entities: ["threat"] },
       ],
       // Dead Agents and Slain Threats take no Turns and do not hold up the Round (isOut, state.ts; pp.193, 324). An
@@ -2394,7 +2508,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
   const params = buildParams();
   return {
     ...ruleset,
-    version: "0.2.21",
+    version: "0.2.22",
     // Chaos Spawn: the character is lost and the GM takes it over (Core p.286, `pcStatus`). The default ruleset has no
     // such state; the ledger's `build.gone` names this one beside Dead.
     health: {
