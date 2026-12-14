@@ -564,6 +564,19 @@ test("objectives: one quest each, read by that character alone, its story as a m
   assert.equal(buildRoomDocument(exported, { reworded }).document.codex.at(-1)!.id, quests[2]!.id, "the same ids");
 });
 
+test("an objective longer than a title is cut at a word there, and its whole text is the quest's body", () => {
+  const long = structuredClone(exported);
+  const text = `${"Hold the line at the stair ".repeat(9)}until dawn.`.trim();
+  long.characters[0]!.objectives[2]!.text = text;
+  const out = buildRoomDocument(long, { reworded });
+  const quest = out.document.codex.filter((e) => e.kind === "quest")[2]!;
+  assert.ok(quest.title.length <= CAPS.title, `${quest.title.length} characters`);
+  assert.ok(text.startsWith(quest.title.slice(0, -1)), "cut at a word, not inside one");
+  assert.equal(text[quest.title.length - 1], " ", "the cut falls on a space");
+  assert.equal(quest.body, text);
+  assert.ok(out.report.some((r) => r.path === "characters.0.objectives.2.text" && r.to === "as written"));
+});
+
 test("factions, NPCs, places, handouts and items", () => {
   assert.deepEqual(entry(ID.choir), {
     id: ID.choir,
