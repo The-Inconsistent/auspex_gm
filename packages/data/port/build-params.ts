@@ -129,9 +129,9 @@ export function buildParams() {
       background: "Core p.30", // build.ts:1324
       speciesMax: "Core p.25", // build.ts:1678
       gm: "GM", // build.ts:1510
-      backgroundBonus: "rules-flow.md §11.22", // build.ts:1377
-      writeInKeyword: "rules-flow.md §11.25", // build.ts:1477
-      writeInLanguage: "rules-flow.md §11.50", // build.ts:1763
+      backgroundBonus: "Core p.43", // build.ts:1377
+      writeInKeyword: "GM", // build.ts:1477
+      writeInLanguage: "Core p.31", // build.ts:1763
     },
   };
 }
