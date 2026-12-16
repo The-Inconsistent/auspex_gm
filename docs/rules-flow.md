@@ -1162,7 +1162,7 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
 188. **What the port's Tests offer, and its reminders and Conditions** (InconsisTable's house decisions #80, #81). A
      Resolve Test may carry the GM's Fear mark, and its failure offers 1 Ruin (pp.199, 320), as the tally does. A failed
      Corruption Test offers the gain and 1 Ruin in one tap (§11.134); the gain reads the DN the Agent rolled against, so
-     it counts the level modifier, Blighted Soul (§11.184) and the platform's Wounded +1 DN. A Wrath Critical's DN −2
+     it counts the level modifier, Blighted Soul (§11.184) and the Wounded +1 DN when the GM marks it (§11.212). A Wrath Critical's DN −2
      and a spent Wrath's DN −1 (p.286) are the GM's to apply: a report carries dice, not that choice. Every pool Test
      also offers +1 Glory on a Wrath Critical and +1 Ruin for a Complication the GM does not narrate (pp.163–164, 320).
      Hindered, Bleeding and Vulnerable stack with no cap, the ratings the book prints (Hindered (2) and Bleeding (3)
@@ -1554,6 +1554,14 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
        The total XP travels as before, and a record adds none.
      *User ruling on the stat block, 2026-12-14; the rest follows InconsisTable's house decisions as issue #374 maps
      them.*
+212. **Wounded is the GM's tick, and where a call starts** (InconsisTable's issue #351 and its house decisions #80 and
+     #236). A Wounded Agent has +1 DN on every Test (Core p.193). The port's Skill, Attribute, Influence or Resolve and
+     Corruption Tests no longer read the Agent's Wounds: they carry a mark, "Wounded (+1 DN)", off until the GM ticks it
+     on the call, as this app leaves it to the GM. Two keep counting the Wounds by themselves, having no such tick: an
+     attack's DN (the attack guide) and a Requisition Test, whose inputs are the acquisition's.
+     The call form starts at DN 3 with no bonus dice. DN 3 is a house ruling, the DN most tables agree on for an even
+     Test, and not a printed default; the GM types over it. Rulesets 0.1.22 and 0.2.23. *User rulings, 2026-12-15 (the
+     tick) and 2026-12-16 (DN 3).*
 
 ---
 

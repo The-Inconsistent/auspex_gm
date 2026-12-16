@@ -757,7 +757,7 @@ test("a scene's prepared lines: roster, Tests, pools, exits and reveals", () => 
     label: "Spot the bells",
     note: "Shift 5: Five",
     testId: "skill",
-    inputs: { skill: "awareness", dn: 3, bonus: 0, ignoreWounded: false },
+    inputs: { skill: "awareness", dn: 3, bonus: 0 },
     takers: "party",
     outcomes: [
       { label: "On success", text: "They see it." },
@@ -781,17 +781,17 @@ test("a scene's prepared lines: roster, Tests, pools, exits and reveals", () => 
     id: "test-2",
     note: LONG_PURPOSE,
     testId: "trait",
-    inputs: { trait: "resolve", dn: 2, bonus: 0, ignoreWounded: false },
+    inputs: { trait: "resolve", dn: 2, bonus: 0 },
     takers: "pick",
     outcomes: [],
   });
   assert.deepEqual(
     [corruption!.testId, corruption!.inputs, corruption!.takers],
-    ["corruption", { dn: 3, bonus: 0, ignoreWounded: false }, "party"],
+    ["corruption", { dn: 3, bonus: 0 }, "party"],
   );
   assert.deepEqual(
     descent.prep!.tests.map((t) => [t.testId, t.inputs, t.takers]),
-    [["attribute", { attribute: "int", dn: 4, bonus: 0, ignoreWounded: false }, "pick"]],
+    [["attribute", { attribute: "int", dn: 4, bonus: 0 }, "pick"]],
   );
   assert.deepEqual(prep.pools, [
     { id: "pool-0", pool: "glory", amount: 2, text: "A bold stand" },

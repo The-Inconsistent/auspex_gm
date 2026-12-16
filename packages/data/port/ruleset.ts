@@ -272,11 +272,12 @@ const HARM = {
   ],
 };
 
-// A Wounded Agent (any Wounds, so a Dying one too) has +1 DN on every Test (p.193). The app adds it to a called Test,
-// which this repo left to the GM (callDn adds only the Corruption modifier); the GM ticks `ignoreWounded` on the call
-// for a character it does not apply to, until an entry can carry such an effect itself.
-const WOUNDED = "(has(res.wounds) && res.wounds > 0 && !ctx.ignoreWounded ? 1 : 0)";
-const IGNORE_WOUNDED = { ignoreWounded: "bool" } as const;
+// A Wounded Agent has +1 DN on every Test (p.193). The GM says so on the call with a mark, off until ticked, as this repo
+// leaves it to the GM (callDn adds only the Corruption modifier; rules-flow §11.212).
+const WOUNDED = "(ctx.wounded ? 1 : 0)";
+const WOUNDED_MARK = { wounded: { label: "Wounded (+1 DN)", cite: "Core p.193" } };
+// Where the call form starts (InconsisTable's house decision #236): DN 3 is the table's own ruling (rules-flow §11.212).
+const CALL_DEFAULTS = { dn: 3, bonus: 0 } as const;
 // A psyker sustaining powers has +2 DN to every Test per power (p.265, sustainPenalty, rules-flow §11.180): the powers
 // are a list field shown as chips, the GM's to add and end, and the DN reads their count.
 const SUSTAIN = "derived.sustainDn";
@@ -299,7 +300,7 @@ const PSYKER = `${opt("skill.psychicMastery")} > 0 || (has(keywords) && contains
 
 // What the call form and a called Test's card call each Test and input (InconsisTable's house decision #77), in the
 // words of this repo's call form (TEST_KIND_LABELS, test-call.ts). The options are the printed Skill and Attribute names.
-const INPUT_WORDS = { dn: "DN", bonus: "Bonus dice", ignoreWounded: "Not Wounded (no +1 DN)" } as const;
+const INPUT_WORDS = { dn: "DN", bonus: "Bonus dice" } as const;
 const SKILL_WORDS = () => Object.fromEntries((Object.keys(SKILLS) as Skill[]).map((s) => [idOf(s), s]));
 const ATTRIBUTE_WORDS = () => Object.fromEntries(ATTRIBUTES.map((a) => [idOf(a), ATTRIBUTE_NAMES[a]]));
 
@@ -478,9 +479,10 @@ const requisition = () => ({
   ...POOL,
   entities: ["agent"],
   pool: "derived.influence",
-  // Every input is the acquisition's, so the Wounded +1 DN (p.193) has no tick to take it off here.
+  // Every input is the acquisition's, so the Wounded +1 DN (p.193) has no mark here and reads the Wounds.
   target: `ctx.dn + (has(res.wounds) && res.wounds > 0 ? 1 : 0) + ${SUSTAIN}`,
   inputs: { dn: "int", bonus: "int" },
+  inputDefaults: CALL_DEFAULTS,
   label: "Requisition Test",
   inputLabels: { dn: INPUT_WORDS.dn, bonus: INPUT_WORDS.bonus },
   offers: WRATH_OFFERS,
@@ -1651,8 +1653,9 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
     // 0.1.18: the labels a player reads in English and Vietnamese (`labels-vi.ts`, rules-flow §11.205). 0.1.19: the
     // sheet's meanings on tap (`meanings.ts`, §11.206) and the GM's codex, tables and generators in Vietnamese too.
     // 0.1.20: Corruption and Wealth on the strip, as PARTY's card shows them (§11.207). 0.1.21: allies and followers
-    // (the party side, FIGHTS AS, GIVE, an ally's asks and its phone; §11.208, §11.211).
-    version: "0.1.21",
+    // (the party side, FIGHTS AS, GIVE, an ally's asks and its phone; §11.208, §11.211). 0.1.22: Wounded as the GM's
+    // mark, and the call form's DN 3 and no bonus (§11.212).
+    version: "0.1.22",
     // The language a label falls back to where a viewer's has none (InconsisTable's house decision #211).
     language: "en",
     // InconsisTable's engine reports no core version yet: the range its samples declare (rules-flow §11.186).
@@ -2080,11 +2083,13 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
         entities: ["agent"],
         pool: "derived[ctx.skill]",
         target: `ctx.dn + ${WOUNDED} + ${SUSTAIN}`,
-        inputs: { skill: "text", dn: "int", bonus: "int", ...IGNORE_WOUNDED },
+        inputs: { skill: "text", dn: "int", bonus: "int" },
+        inputDefaults: CALL_DEFAULTS,
         inputOptions: { skill: skills.map(idOf) },
         label: "Skill Test",
         inputLabels: { skill: "Skill", ...INPUT_WORDS },
         inputOptionLabels: { skill: SKILL_WORDS() },
+        marks: WOUNDED_MARK,
         offers: WRATH_OFFERS,
         cite: "Core p.158",
       },
@@ -2094,11 +2099,13 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
         entities: ["agent"],
         pool: 'ctx.attribute == "s" ? derived.strengthTotal : attr[ctx.attribute]',
         target: `ctx.dn + ${WOUNDED} + ${SUSTAIN}`,
-        inputs: { attribute: "text", dn: "int", bonus: "int", ...IGNORE_WOUNDED },
+        inputs: { attribute: "text", dn: "int", bonus: "int" },
+        inputDefaults: CALL_DEFAULTS,
         inputOptions: { attribute: ATTRIBUTES.map(idOf) },
         label: "Attribute Test",
         inputLabels: { attribute: "Attribute", ...INPUT_WORDS },
         inputOptionLabels: { attribute: ATTRIBUTE_WORDS() },
+        marks: WOUNDED_MARK,
         offers: WRATH_OFFERS,
         cite: "Core p.158",
       },
@@ -2108,12 +2115,13 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
         entities: ["agent"],
         pool: "derived[ctx.trait]",
         target: `ctx.dn + ${WOUNDED} + ${SUSTAIN}`,
-        inputs: { trait: "text", dn: "int", bonus: "int", ...IGNORE_WOUNDED },
+        inputs: { trait: "text", dn: "int", bonus: "int" },
+        inputDefaults: CALL_DEFAULTS,
         inputOptions: { trait: ["influence", "resolve"] },
         label: "Influence or Resolve Test",
         inputLabels: { trait: "Trait", ...INPUT_WORDS },
         inputOptionLabels: { trait: { influence: "Influence", resolve: "Resolve (Fear, Terror)" } },
-        marks: FEAR,
+        marks: { ...FEAR, ...WOUNDED_MARK },
         offers: [FEAR_OFFER, ...WRATH_OFFERS],
         cite: "Core pp.169-170",
       },
@@ -2125,9 +2133,11 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
         // The source's DN plus the modifier of the Agent's Corruption level (p.286).
         // Blighted Soul: +1 DN on the holder's own Corruption Tests (p.289, rules-flow §11.184).
         target: `ctx.dn + derived.corruptionMod + (${holds(BLIGHTED_SOUL)} ? 1 : 0) + ${WOUNDED} + ${SUSTAIN}`,
-        inputs: { dn: "int", bonus: "int", ...IGNORE_WOUNDED },
+        inputs: { dn: "int", bonus: "int" },
+        inputDefaults: CALL_DEFAULTS,
         label: "Corruption Test",
         inputLabels: INPUT_WORDS,
+        marks: WOUNDED_MARK,
         offers: [CORRUPTION_OFFER, ...WRATH_OFFERS],
         cite: "Core p.285",
       },
@@ -2218,7 +2228,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
       },
       {
         id: "woundedDn",
-        text: "The app adds the +1 DN of a Wounded Agent to a called Test. The GM ticks ignoreWounded on the call for a character it does not apply to.",
+        text: "A Wounded Agent has +1 DN on every Test. The GM ticks Wounded when calling one. Only an attack and a Requisition Test count the Wounds by themselves.",
         cite: "Core p.193",
       },
       {
@@ -2509,7 +2519,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
   const params = buildParams();
   return {
     ...ruleset,
-    version: "0.2.22",
+    version: "0.2.23",
     // Chaos Spawn: the character is lost and the GM takes it over (Core p.286, `pcStatus`). The default ruleset has no
     // such state; the ledger's `build.gone` names this one beside Dead.
     health: {

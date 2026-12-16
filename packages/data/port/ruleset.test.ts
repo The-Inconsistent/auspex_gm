@@ -182,7 +182,7 @@ test("a Corruption Test's DN adds the level's modifier, and 1 for Blighted Soul"
       const fields = { ...fieldsOf(stats), ...(mutations && { mutations }) };
       const resources = { corruption: points };
       const derived = engine!.deriveValues({ compiled, entity: "agent", values: { fields, resources, campaign } });
-      const scope = engine!.actorScope({ fields, derived, resources, campaign, ctx: { dn: 3 } });
+      const scope = engine!.actorScope({ fields, derived, resources, campaign, ctx: { dn: 3, wounded: false } });
       assert.equal(
         engine!.evaluateInt({ expr: compiled.tests.corruption!.target, scope }),
         corruptionTestDn({ source: 3, points, blighted: !!mutations?.includes(BLIGHTED_SOUL) }),
@@ -191,24 +191,23 @@ test("a Corruption Test's DN adds the level's modifier, and 1 for Blighted Soul"
     }
 });
 
-// The one place the ruleset departs from this repo on purpose: callDn leaves the Wounded +1 DN (p.193) to the GM, the
-// ruleset adds it to every called Test, and the call's ignoreWounded tick takes it off.
-test("a Wounded Agent's called Test has +1 DN unless the call ignores it", { skip }, () => {
+// As callDn, the ruleset leaves the Wounded +1 DN (p.193) to the GM: the call's mark adds it, never the Wounds (§11.212).
+test("the Wounded mark gives a called Test +1 DN, whatever Wounds the Agent has", { skip }, () => {
   const compiled = compile();
   const { stats, build } = PREGENS[0]!;
   const fields = fieldsOf(stats);
   const campaign = campaignAt(compiled, build.tier);
-  const target = (test: string, wounds: number, ignoreWounded: boolean) => {
+  const target = (test: string, wounds: number, wounded: boolean) => {
     const resources = { wounds, corruption: 0 };
     const derived = engine!.deriveValues({ compiled, entity: "agent", values: { fields, resources, campaign } });
-    const scope = engine!.actorScope({ fields, derived, resources, campaign, ctx: { dn: 3, ignoreWounded } });
+    const scope = engine!.actorScope({ fields, derived, resources, campaign, ctx: { dn: 3, wounded } });
     return engine!.evaluateInt({ expr: compiled.tests[test]!.target, scope });
   };
   // A reported Test (the Opposed one, p.170) has no DN.
   for (const id of Object.keys(compiled.tests).filter((id) => id !== "opposed")) {
-    assert.equal(target(id, 0, false), 3, `${id}: not Wounded`);
-    assert.equal(target(id, 1, false), 4, `${id}: Wounded`);
-    assert.equal(target(id, 1, true), 3, `${id}: Wounded, ignored`);
+    assert.equal(target(id, 1, false), 3, `${id}: not marked`);
+    assert.equal(target(id, 0, true), 4, `${id}: marked`);
+    assert.equal(target(id, 1, true), 4, `${id}: marked once`);
   }
 });
 
