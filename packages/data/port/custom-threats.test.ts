@@ -85,7 +85,8 @@ test("the pack of a campaign's own Threats passes InconsisTable's validatePack",
 
 test("it is the GM's own: original, uncited, named after the campaign, for the Threat pack's rulesets", () => {
   assert.equal(pack.id, "the-rusted-choir-custom-threats");
-  assert.equal(pack.version, "0.1.2");
+  assert.equal(pack.version, "0.1.3");
+  assert.ok(pack.name.endsWith(": own threats") && pack.name.length <= 80);
   assert.equal(pack.license, "original");
   assert.deepEqual(pack.ruleset, buildPack().pack.ruleset);
   for (const e of pack.entries) assert.equal(e.cite, undefined, e.key);

@@ -1566,6 +1566,7 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      label that said "+1 Ruin" read twice. The builder's cites for the one Background bonus (Core p.43) and an unlisted
      language (Core p.31) give the book's page, and a write-in Keyword gives "GM", not this file's section (§11.22,
      §11.25, §11.50), which a player cannot open. Rulesets 0.1.23 and 0.2.24.
+     Each pack carries the name InconsisTable's screens show in place of its id (its house decision #239).
 
 ---
 

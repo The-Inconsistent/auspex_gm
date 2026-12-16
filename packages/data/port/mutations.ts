@@ -22,7 +22,11 @@ export interface MutationEntry {
 }
 
 /** The pack's slug and version, which a room document expects (room.ts). */
-export const MUTATION_PACK = { slug: "wrath-and-glory-mutations", version: "0.1.0" } as const;
+export const MUTATION_PACK = {
+  slug: "wrath-and-glory-mutations",
+  name: "Wrath & Glory mutations",
+  version: "0.1.1",
+} as const;
 // The rulesets that declare the held kind `mutations` (0.1.9, 0.2.9).
 const RULESET = { id: "wrath-and-glory", range: "^0.1.9 || ^0.2.9" };
 
@@ -99,7 +103,14 @@ export function buildMutationPack(): Pack<MutationEntry> {
         ),
       ]),
   );
-  return { id: MUTATION_PACK.slug, version: MUTATION_PACK.version, ruleset: RULESET, license: "private", entries };
+  return {
+    id: MUTATION_PACK.slug,
+    name: MUTATION_PACK.name,
+    version: MUTATION_PACK.version,
+    ruleset: RULESET,
+    license: "private",
+    entries,
+  };
 }
 
 /**

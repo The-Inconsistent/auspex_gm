@@ -130,6 +130,13 @@ const deepStrings = (x: unknown, f: (s: string) => string): unknown =>
         ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, deepStrings(v, f)]))
         : x;
 
+// The port's cite for each ruling of rules-flow.md the builder cites (build-params.ts).
+const PORT_CITES: Readonly<Record<string, string>> = {
+  "rules-flow.md §11.22": "Core p.43",
+  "rules-flow.md §11.25": "GM",
+  "rules-flow.md §11.50": "Core p.31",
+};
+
 type Json = Record<string, unknown>;
 // Every difference the port made on purpose, and nothing else. Both sides go through it; JSON drops `undefined` keys.
 // `fired` collects the rules that changed something, for the counts.
@@ -166,6 +173,13 @@ function normalise(o: Outcome, side: "auspex" | "port", fired: Set<string>, mode
       reword(e, /^(Common clothing and one trinket from the Trinkets Table) \(Core p\.247\)$/, "$1", "kit effect");
     for (const p of r.problems as { what: string }[])
       reword(p, /: a Human's two Keywords differ$/, ": the two Keywords differ", "[ANY 2] wording");
+    // A cite of rules-flow.md, which a player cannot open, is the book's page or the GM in the port (§11.213).
+    for (const x of [...(r.problems as { cite?: string }[]), ...(r.pending as { cite?: string }[])]) {
+      const cite = x.cite === undefined ? undefined : PORT_CITES[x.cite];
+      if (cite === undefined) continue;
+      x.cite = cite;
+      fired.add("rules-flow cite");
+    }
   }
   // 4. The removed text: this repo's sheet carries the book's text on each ability and Talent line and a power's
   //    potency; the port carries a `summary` the converted catalogue never fills. The one line both write themselves,

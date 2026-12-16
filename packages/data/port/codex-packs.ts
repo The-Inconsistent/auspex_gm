@@ -43,7 +43,7 @@ export interface CodexEntry {
 /** The pack's slug and version, which a room document expects (room.ts). */
 // 0.1.1: the Frameworks and Patrons the premise is made from (the owner's decision 2). 0.1.2: the NPC and faction
 // presets and the Quick NPC rows (#325). 0.1.3: the combat actions the phone's Combat options lists (#324).
-export const CODEX_PACK = { slug: "wrath-and-glory-codex", version: "0.1.3" } as const;
+export const CODEX_PACK = { slug: "wrath-and-glory-codex", name: "Wrath & Glory codex", version: "0.1.4" } as const;
 // The rulesets whose codex and panels read these entries (0.1.17, 0.2.17).
 const RULESET = { id: "wrath-and-glory", range: "^0.1.17 || ^0.2.17" };
 /** A Quick NPC row's key, which an NPC's `quick` field names (p.326). */
@@ -230,6 +230,7 @@ export function buildCodexPack(): Pack<CodexEntry> {
   );
   return {
     id: CODEX_PACK.slug,
+    name: CODEX_PACK.name,
     version: CODEX_PACK.version,
     ruleset: RULESET,
     license: "private",
