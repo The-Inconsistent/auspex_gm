@@ -125,7 +125,7 @@ export const VI: Readonly<Record<string, string>> = {
   "Requisition Test": "Test trưng dụng",
   DN: "DN",
   "Bonus dice": "Xúc xắc thưởng",
-  "Not Wounded (no +1 DN)": "Không bị thương (không +1 DN)",
+  "Wounded (+1 DN)": "Bị thương (+1 DN)",
   "Skill or Attribute": "Kỹ năng hoặc thuộc tính",
   Won: "Thắng",
   // the opposed Test's outcome; the ledger's Lost health state (Chaos Spawn) is written in place, "Sa ngã"
