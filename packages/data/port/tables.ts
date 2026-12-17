@@ -24,7 +24,7 @@ export type Table = {
   visibility: "gm";
   cite: string;
   typedOnly?: boolean;
-  inputs?: { id: string; label: string; type: "bool" | "int"; min?: number; max?: number; cite?: string }[];
+  inputs?: { id: string; label: string; type: "bool" | "int"; min?: number; max?: number | string; cite?: string }[];
   modifier?: string;
   entities?: string[];
 };
@@ -121,7 +121,8 @@ function criticalHits(): Table {
       { id: "under", label: "Damage did not beat Resilience", type: "bool", cite: "Core p.197" },
       // The row's dice (1d3, 1d3+1, 1d6...) rolled at the table, the total as the GM reads it.
       { id: "rolled", label: "Dice rolled (total)", type: "int", min: 0, max: 6, cite: "Core p.198" },
-      { id: "glory", label: "Glory spent", type: "int", min: 0, max: 10, cite: "Core p.197" },
+      // No more than the party has (InconsisTable's house decision #192).
+      { id: "glory", label: "Glory spent", type: "int", min: 0, max: "min(10, pools.glory)", cite: "Core p.197" },
     ],
     entries: t.rows.map((r) => ({
       id: idOf(r.name),

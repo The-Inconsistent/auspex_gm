@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ATTRIBUTE_NAMES, ATTRIBUTES, CHAOS_SPAWN_AT, mutationDns, rankOf, SKILLS, TEST_KINDS } from "@wg/shared";
+import {
+  ASCENSION_XP,
+  ATTRIBUTE_NAMES,
+  ATTRIBUTES,
+  CHAOS_SPAWN_AT,
+  MAX_TIER,
+  mutationDns,
+  rankOf,
+  SKILLS,
+  TEST_KINDS,
+} from "@wg/shared";
 import { loadEngine } from "./engine.ts";
 import { buildRuleset, idOf } from "./ruleset.ts";
 
@@ -101,8 +111,44 @@ test("an award raises a notice per Rank reached, as session.end names the Rank",
     }
 });
 
+test("the ledger tells who has XP to spend and that the group may Ascend, as Auspex does", { skip }, () => {
+  const ledger = buildRuleset({ builder: "ledger" });
+  const rule = (id: string) => ledger.notices.find((n) => n.id === id) as { if: string; params?: { left: string } };
+  const read = (expr: string, scope: Record<string, unknown>) =>
+    engine!.evaluate({ node: engine!.parseExpr(expr), scope: scope as never });
+  const agent = (a: {
+    xp: number;
+    spent?: number;
+    at?: number;
+    tier?: number;
+    corruption?: number;
+    annihilated?: boolean;
+  }) => ({
+    ...engine!.actorScope({
+      fields: { xp: a.xp, annihilated: a.annihilated ?? false, traumatic: 0, mutations: [] },
+      resources: { corruption: a.corruption ?? 0 },
+      derived: { maxTraumatic: 3 },
+      campaign: { tier: a.tier ?? 1 },
+    }),
+    build: { xpSpent: a.spent ?? 0, xpAtAscension: a.at ?? 0 },
+  });
+  const unspent = rule("unspentXp");
+  assert.equal(read(unspent.if, agent({ xp: 40, spent: 40 })), false);
+  assert.equal(read(unspent.if, agent({ xp: 40, spent: 28 })), true);
+  assert.equal(read(unspent.params!.left, agent({ xp: 40, spent: 28 })), 12);
+  const ready = (a: Parameters<typeof agent>[0]) => read(rule("groupAscend").if, agent(a));
+  assert.equal(ready({ xp: ASCENSION_XP - 1 }), false);
+  assert.equal(ready({ xp: ASCENSION_XP }), true);
+  // XP counts from the last Ascension, the highest Tier has none above it, and the Dead and the Lost do not count.
+  assert.equal(ready({ xp: ASCENSION_XP + 50, at: ASCENSION_XP }), false);
+  assert.equal(ready({ xp: ASCENSION_XP, tier: MAX_TIER }), false);
+  assert.equal(ready({ xp: 0, corruption: CHAOS_SPAWN_AT }), true);
+  assert.equal(ready({ xp: 0, annihilated: true }), true);
+  assert.ok(!ledger.decisions.some((d) => d.id === "unspentXpUntold" || d.id === "groupAscendUntold"));
+});
+
 test("every notice fits the platform's caps and cites its page", () => {
-  for (const n of buildRuleset().notices) {
+  for (const n of buildRuleset({ builder: "ledger" }).notices) {
     assert.ok(n.text.length <= 120, n.id);
     assert.ok(n.cite, n.id);
   }
