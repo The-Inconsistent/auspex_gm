@@ -1603,7 +1603,10 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      sentence: when every sentence of at least five words is found there it is the book's, and a text only partly so
      keeps the GM's sentences and loses the book's. Limits: an item is at most 1,000 characters (a longer text is cut at
      a word with an ellipsis) and an entry's body 16 KB (the longest texts go first, names stay). Each of these is
-     counted in `leftOut` with its reason, never the text. Rulesets 0.1.27 and 0.2.28. *InconsisTable's house
+     counted in `leftOut` with its reason, never the text. **The Threat's sheet** was empty (its layout had only the
+     tracker row), so an ability could not be read in a fight: it is now the stat block in the book's order, with each
+     ability's text under its name. A phone has it for a Threat the GM shows in full, as this app's does (§11.56).
+     Faction, Size, class and what Determination costs read in words. Rulesets 0.1.27 and 0.2.28. *InconsisTable's house
      decisions #241, #242.*
 
 ---

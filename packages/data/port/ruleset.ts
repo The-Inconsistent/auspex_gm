@@ -304,6 +304,15 @@ const PSYKER = `${opt("skill.psychicMastery")} > 0 || (has(keywords) && contains
 // words of this repo's call form (TEST_KIND_LABELS, test-call.ts). The options are the printed Skill and Attribute names.
 const INPUT_WORDS = { dn: "DN", bonus: "Bonus dice" } as const;
 const SKILL_WORDS = () => Object.fromEntries((Object.keys(SKILLS) as Skill[]).map((s) => [idOf(s), s]));
+// A Threat's choices in words, where the sheet and InconsisTable's creature editor name them (rules-flow §11.217).
+const firstCapital = (values: readonly string[]) =>
+  Object.fromEntries(values.map((v) => [v, v[0]!.toUpperCase() + v.slice(1)]));
+const FACTION_WORDS = {
+  ...firstCapital(Threat.shape.faction.options.map(idOf)),
+  imperial: "Imperium",
+  tau: "T'au",
+};
+const SIZE_WORDS = { ...firstCapital(ThreatSize.options.map(idOf)), avg: "Average" };
 const ATTRIBUTE_WORDS = () => Object.fromEntries(ATTRIBUTES.map((a) => [idOf(a), ATTRIBUTE_NAMES[a]]));
 
 // What a player may ask the GM to spend, or the GM does in one tap (InconsisTable's house decision #84): this repo's
@@ -1053,8 +1062,68 @@ function layoutOf({ ledger }: { ledger: boolean }) {
     // INCOMING on a foe's Turn, AMBUSHED, and its asks. No attack guide: a player's copy has no Weapon Skill or Ballistic
     // Skill (shownInFull), so `threatAttack` would count the Default pool; the follower's own stat block (FOLLOWERS)
     // has them.
+    // Its sheet is its printed stat block, in the book's order, with the GM's own text under an ability's name
+    // (rules-flow §11.217); its weapons are in the strike guide. A phone has it for a Threat shown in full (§11.56).
     threat: {
-      sections: [],
+      sections: [
+        { id: "who", label: "Threat", show: ["faction", "size", "keywords"] },
+        {
+          id: "attributes",
+          label: "Attributes",
+          show: [{ widget: "grid", variant: "columns", bind: { ratings: ATTRIBUTES.map(attrPath) } }],
+        },
+        {
+          id: "traits",
+          label: "Traits",
+          show: [
+            {
+              widget: "frames",
+              bind: {
+                values: [
+                  "stat.speed",
+                  "derived.defence",
+                  "derived.resilience",
+                  "stat.conviction",
+                  "stat.resolve",
+                  "stat.personalRuin",
+                  "stat.passiveAwareness",
+                ],
+              },
+            },
+            "stat.armourNote",
+          ],
+        },
+        {
+          id: "skills",
+          label: "Skills",
+          show: [
+            {
+              widget: "grid",
+              variant: "pairs",
+              bind: { ratings: [...skills.map((s) => `skill.${idOf(s)}`), "skill.default"] },
+            },
+          ],
+        },
+        {
+          id: "pools",
+          label: "In play",
+          show: [
+            { widget: "track", label: "Wounds", bind: { value: "res.wounds", max: "derived.maxWounds" } },
+            { widget: "track", label: "Shock", bind: { value: "res.shock", max: "derived.maxShock" } },
+            "res.members",
+          ],
+        },
+        {
+          id: "determination",
+          label: "Determination",
+          show: ["determination.cost", "determination.currency", "determination.pool"],
+        },
+        {
+          id: "abilities",
+          label: "Abilities",
+          show: ["abilities", "bonuses", "options", "mobAbilities", "mobOptions"],
+        },
+      ],
       trackerRow: ["res.personalRuin"],
       phoneTurn: [
         ...PANELS.filter((p) => p.entities.includes("threat")).map((p) => ({ widget: "panel", variant: p.id })),
@@ -1807,8 +1876,19 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
         base: "actor",
         fields: shownInFull({
           name: { type: "text", label: "Name", visibility: "public" },
-          faction: { type: "enum", label: "Faction", values: Threat.shape.faction.options.map(idOf) },
-          size: { type: "enum", label: "Size", values: ThreatSize.options.map(idOf), cite: statCite("Size") },
+          faction: {
+            type: "enum",
+            label: "Faction",
+            values: Threat.shape.faction.options.map(idOf),
+            labels: FACTION_WORDS,
+          },
+          size: {
+            type: "enum",
+            label: "Size",
+            values: ThreatSize.options.map(idOf),
+            labels: SIZE_WORDS,
+            cite: statCite("Size"),
+          },
           // The class printed for each Tier, as the book prints it (p.323); the class in play is the column of the
           // campaign's Tier.
           ...Object.fromEntries(
@@ -1818,6 +1898,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
                 type: "enum",
                 label: `Class at Tier ${n}`,
                 values: Object.values(THREAT_CLASSES),
+                labels: firstCapital(Object.values(THREAT_CLASSES)),
                 cite: statCite("Tier and Threat"),
               },
             ]),
@@ -1854,6 +1935,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
             type: "enum",
             label: "Determination: paid in",
             values: ["ruin", "glory"],
+            labels: firstCapital(["ruin", "glory"]),
             cite: statCite("Determination"),
           },
           // The book packs carry names only (the book's text for each stays in the book); a GM's own Threat may carry

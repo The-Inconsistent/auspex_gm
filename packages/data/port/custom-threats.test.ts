@@ -152,6 +152,12 @@ test("both rulesets carry the parts and lines options, and the custom pack valid
     for (const f of ["weapons", "variantWeapons", "mobWeapons"]) assert.equal(fields[f]!.parts, "weapon", f);
     for (const f of ["abilities", "bonuses", "options", "mobAbilities", "mobOptions"])
       assert.equal(fields[f]!.lines, true, f);
+    // What a Threat can do is read on its sheet in a fight, text and all.
+    const threat = manifest.layout.threat as { sections: { id: string; show: unknown[] }[] };
+    assert.deepEqual(
+      threat.sections.find((x) => x.id === "abilities")?.show,
+      Object.keys(fields).filter((f) => fields[f]!.lines === true),
+    );
     assert.equal(pack.own, true);
     const result = engine!.validatePack({ input: pack, ruleset: compiled.compiled.ruleset });
     if (!result.ok) assert.fail(result.problems.map((p) => `${p.path}: ${p.message}`).join("\n"));
