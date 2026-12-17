@@ -6,7 +6,8 @@
 // What it leaves out on purpose (docs of the port, the product owner's decisions of 2026-11-20): the text of every
 // Ability, Bonus, Option and Determination, and the transcription `note`. A Mob's abilities and options come by name
 // and their weapons as entries, as a single Threat's do (#325, rules-flow §11.199). Anything the fields cannot hold
-// comes back in `leftOut`, with its Threat id and why.
+// comes back in `leftOut`, with its Threat id and why. A GM's own Threat (`buildCustomThreatPack`) also carries the
+// GM's own text, never the book's (own-text.ts, rules-flow §11.217).
 //
 // `buildCustomThreatPack` turns a campaign export's own Threats into a pack of the same shape (`--custom-threats`).
 import {
@@ -21,6 +22,7 @@ import {
 } from "@wg/shared";
 import { threats } from "../index.ts";
 import { TRAIT_TEXT_MAX } from "./creation-packs.ts";
+import { ownPart } from "./own-text.ts";
 import { idOf, THREAT_CLASSES } from "./ruleset.ts";
 
 export type FieldValue = number | string | boolean | string[];
@@ -42,6 +44,8 @@ export interface Pack<E = Entry> {
   ruleset: { id: string; range: string };
   /** `private`: copied from a book; `original`: the owner's own writing (the pack analogue of a homebrew ruleset). */
   license: "private" | "original";
+  /** A room may edit the pack and its entries need no cite (InconsisTable's house decision #241). */
+  own?: true;
   entries: E[];
 }
 /** Something the pack does not carry: the Threat it belongs to and why (grouped by `reason` in the report). */
@@ -72,7 +76,9 @@ const slugOf = (name: string, fallback = "weapon") =>
 
 // "Spend 1 Ruin to roll 3d6." and nothing else; the case and the closing full stop are not content.
 const PLAIN_DETERMINATION = /^Spend (\d+) (Ruin|Glory) to roll (\d+)d6\.?$/i;
-const ABILITY_NAME_MAX = 1000;
+const ABILITY_NAME_MAX = 1000; // a list item (InconsisTable's `lines` list: a name, a newline, the writer's text)
+const BODY_MAX = 16 * 1024;
+const ITEM_NAME = "Ability";
 
 /** A Threat as its entry and its weapons' entries, each with `cite` (none for the GM's own); the rest goes to `leftOut`. */
 function threatEntries(
@@ -80,6 +86,7 @@ function threatEntries(
   cite: string | undefined,
   leftOut: LeftOut[],
   normalised: Record<string, number>,
+  withText = false,
 ): Entry[] {
   const skip = (reason: string, id: string, n = 1) => {
     for (let i = 0; i < n; i++) leftOut.push({ reason, id });
@@ -131,19 +138,53 @@ function threatEntries(
     }
   }
 
-  // Names only. An Ability with no name has nothing to carry but its text, which is not copied.
-  const named = (list: typeof t.abilities, what = "ability") => {
-    const names: string[] = [];
-    for (const a of list) {
-      if (a.name === undefined) skip(`${what} without a name (text not copied)`, t.id);
-      else if (a.name.length > ABILITY_NAME_MAX) skip(`${what} name over the list item limit`, t.id);
-      else names.push(a.type === undefined ? a.name : `${a.type}: ${a.name}`);
+  // A book Threat's items are names only. A GM's own (`withText`) are `<name>\n<text>` with what the book does not hold.
+  const texted = new Map<string, string[]>(); // field -> its items that carry text
+  const item = (field: string, name: string, text: string | undefined, what: string) => {
+    if (name.length > ABILITY_NAME_MAX) {
+      skip(`${what} name over the list item limit`, t.id);
+      return undefined;
     }
-    return names;
+    if (!withText || text === undefined || text.trim() === "") return name;
+    const own = ownPart(text);
+    if (own.bookWhole) skip("text left out: it is the book's", t.id);
+    else if (own.partly) skip("text left out in part: some sentences are the book's", t.id);
+    let kept = own.text;
+    if (kept === "") return name;
+    const room = ABILITY_NAME_MAX - name.length - 1;
+    if (kept.length > room) {
+      skip("text cut to the list item limit (1,000 characters)", t.id);
+      const cut = kept.slice(0, Math.max(0, room - 1));
+      kept = room < 2 ? "" : `${cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : cut.length).trimEnd()}…`;
+      if (kept === "…") kept = "";
+    }
+    if (kept === "") return name;
+    const line = `${name}\n${kept}`;
+    texted.set(field, [...(texted.get(field) ?? []), line]);
+    return line;
   };
-  body.abilities = named(t.abilities);
-  body.bonuses = t.bonuses.map((b) => b.name);
-  body.options = t.options.filter((o) => o.kind === "variant").map((o) => o.name);
+  const named = (field: string, list: typeof t.abilities, what = "ability") => {
+    const items: string[] = [];
+    for (const a of list) {
+      const name = a.name ?? (withText && a.text?.trim() ? (a.type ?? ITEM_NAME) : undefined);
+      if (name === undefined) skip(`${what} without a name (text not copied)`, t.id);
+      else {
+        const prefixed = a.type === undefined || a.name === undefined ? name : `${a.type}: ${a.name}`;
+        const line = item(field, prefixed, a.text, what);
+        if (line !== undefined) items.push(line);
+      }
+    }
+    return items;
+  };
+  const listed = (field: string, list: { name: string; text: string }[], what: string) =>
+    list.flatMap((x) => item(field, x.name, x.text, what) ?? []);
+  body.abilities = named("abilities", t.abilities);
+  body.bonuses = listed("bonuses", t.bonuses, "bonus");
+  body.options = listed(
+    "options",
+    t.options.filter((o) => o.kind === "variant"),
+    "option",
+  );
 
   // Weapons: one entry per printed line, keys unique within the Threat.
   const used = new Set<string>();
@@ -189,12 +230,28 @@ function threatEntries(
 
   // A Mob's own abilities and options (p.324), as a single Threat's: names, and their weapons as entries (#325).
   const mob = t.options.filter((o) => o.kind === "mob");
-  body.mobAbilities = named(t.mobAbilities, "Mob ability");
-  body.mobOptions = mob.map((o) => o.name);
+  body.mobAbilities = named("mobAbilities", t.mobAbilities, "Mob ability");
+  body.mobOptions = listed("mobOptions", mob, "Mob option");
   body.mobWeapons = [
     ...t.mobAbilities.flatMap((a) => a.weapons.map((w) => addWeapon(w, "Mob"))),
     ...mob.flatMap((o) => [...o.weapons, ...o.abilities.flatMap((a) => a.weapons)].map((w) => addWeapon(w, o.name))),
   ];
+
+  // An entry's body is at most 16 KB: the longest texts go first, their names stay.
+  const size = () => Buffer.byteLength(JSON.stringify(body));
+  while (size() > BODY_MAX) {
+    let longest: { field: string; line: string } | undefined;
+    for (const [field, lines] of texted)
+      for (const line of lines) if (line.length > (longest?.line.length ?? 0)) longest = { field, line };
+    if (longest === undefined) break;
+    const list = body[longest.field] as string[];
+    list[list.indexOf(longest.line)] = longest.line.slice(0, longest.line.indexOf("\n"));
+    texted.set(
+      longest.field,
+      texted.get(longest.field)!.filter((l) => l !== longest.line),
+    );
+    skip("text dropped to fit the entry's 16 KB", t.id);
+  }
 
   const tags =
     t.keywords.length <= 20 && t.keywords.every((k) => k.length >= 1 && k.length <= 40) ? t.keywords : undefined;
@@ -233,8 +290,8 @@ const PACK_KEY = /^[a-z0-9]+([-_.][a-z0-9]+)*$/;
 /**
  * The Threats a campaign's GM wrote (`codex.customThreats` of an export), as entries of the Threat pack's shape, keyed
  * by their `custom-<slug>` id so a scene's roster and an NPC's stat source still find them. They are the GM's own work,
- * so the pack is `original` and carries no cite; the platform's entries have no text field, so the GM's ability,
- * bonus and option text is left out as the book pack leaves the book's.
+ * so the pack is `original` and `own` and carries no cite. An ability, bonus or option is its name, then (after a
+ * newline) the GM's own text; whatever of that text the book holds is left out and counted (own-text.ts).
  */
 export function buildCustomThreatPack(exported: CampaignExport): {
   pack: Pack;
@@ -244,7 +301,7 @@ export function buildCustomThreatPack(exported: CampaignExport): {
   const leftOut: LeftOut[] = [];
   const normalised: Record<string, number> = {};
   const entries = exported.codex.customThreats.flatMap((t) => {
-    if (t.id.length <= MAX_KEY && PACK_KEY.test(t.id)) return threatEntries(t, undefined, leftOut, normalised);
+    if (t.id.length <= MAX_KEY && PACK_KEY.test(t.id)) return threatEntries(t, undefined, leftOut, normalised, true);
     leftOut.push({ reason: "id is not a pack entry key", id: t.id });
     return [];
   });
@@ -254,10 +311,12 @@ export function buildCustomThreatPack(exported: CampaignExport): {
   const pack: Pack = {
     id: `${slug}${CUSTOM_SUFFIX}`,
     name: `${exported.campaign.name.trim().slice(0, 64).trim() || "Campaign"}: own threats`,
-    // 0.1.2: Mob content, as the Threat pack's (#325). 0.1.3: the pack's name.
-    version: "0.1.3",
+    // 0.1.2: Mob content, as the Threat pack's (#325). 0.1.3: the pack's name. 0.1.4: `own`, and the GM's own text
+    // (rules-flow §11.217; InconsisTable's house decisions #241, #242).
+    version: "0.1.4",
     ruleset: THREAT_RULESET,
     license: "original",
+    own: true,
     entries,
   };
   return { pack, leftOut, normalised };

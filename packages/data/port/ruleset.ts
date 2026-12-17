@@ -1715,8 +1715,9 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
     // mark, and the call form's DN 3 and no bonus (§11.212). 0.1.24: Perils only on a 1, Glory within the pool, the Tier
     // and Keywords on the sheet (§11.214). 0.1.25: a Monstrous Creature's immunities, the Willpower Test after a hit and
     // a Troop's note on INCOMING (§11.215). 0.1.26: scaling and the budget count the whole roster while nobody holds a
-    // seat (§11.216).
-    version: "0.1.26",
+    // seat (§11.216). 0.1.27: a Threat's weapons are its own parts, and its abilities, bonuses and options lines of a
+    // name and the GM's own text (§11.217).
+    version: "0.1.27",
     // The language a label falls back to where a viewer's has none (InconsisTable's house decision #211).
     language: "en",
     // InconsisTable's engine reports no core version yet: the range its samples declare (rules-flow §11.186).
@@ -1855,17 +1856,18 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
             values: ["ruin", "glory"],
             cite: statCite("Determination"),
           },
-          // Names only: the book's text for each stays in the book.
-          abilities: { type: "list", label: "Abilities", cite: statCite("Action") },
-          bonuses: { type: "list", label: "Bonuses", cite: statCite("Bonuses") },
-          options: { type: "list", label: "Options", cite: "Core p.323" },
-          // The keys of this Threat's weapon entries: from its abilities, and from its options.
-          weapons: { type: "list", label: "Weapons", cite: "Core p.323" },
-          variantWeapons: { type: "list", label: "Option weapons", cite: "Core p.323" },
-          // A Mob's own abilities and options by name, and the keys of their weapons (p.324, #325).
-          mobAbilities: { type: "list", label: "Mob abilities", cite: "Core p.324" },
-          mobOptions: { type: "list", label: "Mob options", cite: "Core p.324" },
-          mobWeapons: { type: "list", label: "Mob weapons", cite: "Core p.324" },
+          // The book packs carry names only (the book's text for each stays in the book); a GM's own Threat may carry
+          // the GM's own text after each name, as a line's second line (house decisions #241, #242; rules-flow §11.217).
+          abilities: { type: "list", label: "Abilities", lines: true, cite: statCite("Action") },
+          bonuses: { type: "list", label: "Bonuses", lines: true, cite: statCite("Bonuses") },
+          options: { type: "list", label: "Options", lines: true, cite: "Core p.323" },
+          // The keys of this Threat's weapon entries: from its abilities, and from its options. They are its own parts.
+          weapons: { type: "list", label: "Weapons", parts: "weapon", cite: "Core p.323" },
+          variantWeapons: { type: "list", label: "Option weapons", parts: "weapon", cite: "Core p.323" },
+          // A Mob's own abilities and options, and the keys of their weapons (p.324, #325).
+          mobAbilities: { type: "list", label: "Mob abilities", lines: true, cite: "Core p.324" },
+          mobOptions: { type: "list", label: "Mob options", lines: true, cite: "Core p.324" },
+          mobWeapons: { type: "list", label: "Mob weapons", parts: "weapon", cite: "Core p.324" },
           sustaining,
           // A Mob's starting size (combatant.mobStart): two Troops or more (p.324, MOB_MIN); at most the 500 a Mob is
           // added with (combatant.addThreat, an app limit of this repo, not a rule). Unset for a single Threat.
@@ -2578,8 +2580,9 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
   const params = buildParams();
   return {
     ...ruleset,
-    // 0.2.27: the encounter budget, as the by-hand ruleset has it (§11.216).
-    version: "0.2.27",
+    // 0.2.27: the encounter budget, as the by-hand ruleset has it (§11.216). 0.2.28: the Threat's parts and lines, as
+    // the by-hand ruleset's 0.1.27 (§11.217).
+    version: "0.2.28",
     // Chaos Spawn: the character is lost and the GM takes it over (Core p.286, `pcStatus`). The default ruleset has no
     // such state; the ledger's `build.gone` names this one beside Dead.
     health: {

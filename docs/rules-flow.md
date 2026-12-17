@@ -1329,7 +1329,7 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      block. The platform's Mob is a count of members (`health.harm`'s `mob`), which the ruleset already declares; it
      needs no more to carry what a Mob's block prints beside: the Threat pack (0.1.3) lists a Mob's abilities and its
      Mob options by name (`mobAbilities`, `mobOptions`) and their weapons as weapon entries (`mobWeapons`), which the
-     Threat attack's strike offers beside the others. Their text stays in the book, as every ability's; which option a
+     Threat attack's strike offers beside the others. Their text stays in the book, as every ability's (a GM's own Threat carries the GM's own text since §11.217); which option a
      Mob takes is the GM's. The ruleset is 0.1.16 and 0.2.16. *Issue #325's recommendation, 2026-11-27.*
 200. **What the converter writes for a Quick NPC, a relic's Powers and an entry copied from a book** (issue #327;
      InconsisTable's house decision #97; §11.116, §11.197). A Quick NPC's stat source becomes its `quick` field naming
@@ -1585,6 +1585,26 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      pack entry is spawned as. In both rulesets the budget and Scaling Threats (§11.106) count the Agents whose players
      hold a member's seat, or the whole roster while nobody does, which is a table where every phone joined by a guest
      QR. Rulesets 0.1.26 and 0.2.27. *InconsisTable's house decisions #92, #193.*
+
+217. **A GM's own Threat in a room carries the GM's own text** (InconsisTable's issue #379; its house decisions #241,
+     #242). A GM can edit a creature inside the room, so the Threat entity's `weapons`, `variantWeapons` and
+     `mobWeapons` are `parts: "weapon"` (the creature's own weapon entries) and its `abilities`, `bonuses`, `options`,
+     `mobAbilities` and `mobOptions` are `lines: true` (a name, then after a newline the writer's own text). The book
+     packs still carry names only, and every sentence above that says an ability's text stays in the book holds for
+     them. The custom-Threat pack (`--custom-threats`, 0.1.4) is `own: true` (no cites needed, a room may edit it); its
+     id and its `original` license stay, since a license is fixed at first import and a roster line names the pack by
+     id. For an ability, bonus, variant option, Mob ability and Mob option the item is `<name>\n<text>` (the name as
+     before, with its `TYPE: ` prefix; the text trimmed, its own newlines kept); an ability with text and no name takes
+     its type as the name, else `Ability`. **The book's text never goes out.** A custom Threat is often a clone of a
+     book one, so any text equal (ignoring case, whitespace and the punctuation around it) to a text this repo holds
+     where a Threat's text can be copied from is left out and the item stays a name: every book Threat's abilities,
+     bonuses, options and Mob abilities, the Ruin Actions table (the editor appends its cite), and the Archetype
+     abilities, Talents, Powers and Wargear texts `threatFromArchetype` writes. A text is also compared sentence by
+     sentence: when every sentence of at least five words is found there it is the book's, and a text only partly so
+     keeps the GM's sentences and loses the book's. Limits: an item is at most 1,000 characters (a longer text is cut at
+     a word with an ellipsis) and an entry's body 16 KB (the longest texts go first, names stay). Each of these is
+     counted in `leftOut` with its reason, never the text. Rulesets 0.1.27 and 0.2.28. *InconsisTable's house
+     decisions #241, #242.*
 
 ---
 

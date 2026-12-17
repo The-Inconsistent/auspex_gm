@@ -485,7 +485,7 @@ test("the room: name, next session, Tier, pools, and the versions it expects", (
       { slug: threatPack.id, version: threatPack.version },
       { slug: "wrath-and-glory-mutations", version: "0.1.1" },
       { slug: "wrath-and-glory-codex", version: "0.1.4" },
-      { slug: buildCustomThreatPack(exported).pack.id, version: "0.1.3" },
+      { slug: buildCustomThreatPack(exported).pack.id, version: "0.1.4" },
     ].map(({ slug, version }) => ({ slug, version })),
     world: { slug: world.id, version: world.version },
   });
