@@ -80,7 +80,7 @@ test("a Threat spawned with Profiles and Scaling has the numbers prepareThreat g
         for (const scale of [false, true]) {
           const agents = 4;
           const options = [...profiles.map(idOf), ...(scale ? ["scaled"] : [])];
-          const room = { campaign: { tier }, characters: agents, seated: agents };
+          const room = { campaign: { tier }, characters: agents, seated: scale && tier === 3 ? 0 : agents };
           const plan = S.planSpawn({ ruleset, entity: "threat", values: body, options, room, mob: false });
           assert.ok("fields" in plan, `${t.id}: ${JSON.stringify(plan)}`);
           const fields = S.applyBaseEffects({
@@ -118,6 +118,10 @@ test("a Mob takes no Scaling, and a Champion starts with its personal Ruin", { s
 });
 
 test("the encounter budget reads what encounterBudget and tallyByClass read", { skip }, () => {
+  for (const rules of [ruleset, buildRuleset({ builder: "ledger" })]) budgetCases(rules);
+});
+
+function budgetCases(rules: unknown) {
   const list = [...threats.values()].filter((t) => bodies.has(t.id));
   let seed = 7;
   const next = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
@@ -131,9 +135,13 @@ test("the encounter budget reads what encounterBudget and tallyByClass read", { 
       mob: next() < 0.4,
     }));
     const lines = S.budgetOf({
-      ruleset,
+      ruleset: rules,
       picks: picks.map((p) => ({ values: bodies.get(p.t.id)!, count: p.count, mob: p.mob })),
-      room: { campaign: { tier }, characters: agents, seated: agents },
+      // While nobody holds a seat (a table of guest phones), the whole roster counts.
+      room:
+        next() < 0.3
+          ? { campaign: { tier }, characters: agents, seated: 0 }
+          : { campaign: { tier }, characters: agents + 3, seated: agents },
       switches: fortified ? ["fortified"] : [],
     });
     const tally = tallyByClass(picks.map((p) => ({ cls: threatClassAt(p.t, tier), count: p.count, asMob: p.mob })));
@@ -150,4 +158,4 @@ test("the encounter budget reads what encounterBudget and tallyByClass read", { 
       `case ${n}`,
     );
   }
-});
+}
