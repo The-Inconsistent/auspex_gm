@@ -1082,7 +1082,7 @@ export function buildRoomDocument(
         MUTATION_PACK,
         CODEX_PACK,
         ...(custom ? [{ slug: custom.id, version: custom.version }] : []),
-      ],
+      ].map(({ slug, version }) => ({ slug, version })),
       world: { slug: world.id, version: world.version },
     },
     campaignFields: { tier: campaign.tier },

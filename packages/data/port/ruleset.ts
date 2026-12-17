@@ -494,14 +494,14 @@ const requisition = () => ({
 const WRATH_OFFERS = [
   {
     id: "wrathCritical",
-    label: "Wrath Critical: +1 Glory",
+    label: "Wrath Critical",
     when: "result.flags.critical",
     changes: [{ pool: "glory", by: "1" }],
     cite: "Core pp.163-164",
   },
   {
     id: "complicationRuin",
-    label: "Complication: +1 Ruin",
+    label: "Complication",
     when: "result.flags.complication",
     changes: [{ pool: "ruin", by: "1" }],
     cite: "Core p.163, p.320",
@@ -511,7 +511,7 @@ const WRATH_OFFERS = [
 // character.corrupt (pp.286, 320; corruptionGain, rules-flow §11.134). The DN is the one the Agent rolled against.
 const CORRUPTION_OFFER = {
   id: "corruptionGain",
-  label: "Gain the Corruption, +1 Ruin",
+  label: "Gain the Corruption",
   when: "!result.passed",
   changes: [
     { resource: "corruption", by: "max(0, result.target - result.total) * (result.flags.complication ? 2 : 1)" },
@@ -523,7 +523,7 @@ const CORRUPTION_OFFER = {
 const FEAR = { fear: { label: "Fear", cite: "Core p.199" } };
 const FEAR_OFFER = {
   id: "fearRuin",
-  label: "Failed Fear: +1 Ruin",
+  label: "Failed Fear",
   when: 'ctx.fear && ctx.trait == "resolve" && !result.passed',
   changes: [{ pool: "ruin", by: "1" }],
   cite: "Core p.199, p.320",
@@ -1655,7 +1655,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
     // 0.1.20: Corruption and Wealth on the strip, as PARTY's card shows them (§11.207). 0.1.21: allies and followers
     // (the party side, FIGHTS AS, GIVE, an ally's asks and its phone; §11.208, §11.211). 0.1.22: Wounded as the GM's
     // mark, and the call form's DN 3 and no bonus (§11.212).
-    version: "0.1.22",
+    version: "0.1.23",
     // The language a label falls back to where a viewer's has none (InconsisTable's house decision #211).
     language: "en",
     // InconsisTable's engine reports no core version yet: the range its samples declare (rules-flow §11.186).
@@ -2519,7 +2519,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
   const params = buildParams();
   return {
     ...ruleset,
-    version: "0.2.23",
+    version: "0.2.24",
     // Chaos Spawn: the character is lost and the GM takes it over (Core p.286, `pcStatus`). The default ruleset has no
     // such state; the ledger's `build.gone` names this one beside Dead.
     health: {

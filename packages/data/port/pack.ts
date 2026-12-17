@@ -36,6 +36,8 @@ export interface Entry {
 }
 export interface Pack<E = Entry> {
   id: string;
+  /** What InconsisTable's screens show in place of the id, at most 80 characters (its house decision #239). */
+  name: string;
   version: string;
   ruleset: { id: string; range: string };
   /** `private`: copied from a book; `original`: the owner's own writing (the pack analogue of a homebrew ruleset). */
@@ -213,8 +215,10 @@ export function buildPack(): { pack: Pack; leftOut: LeftOut[]; normalised: Recor
   const entries = [...threats.values()].flatMap((t) => threatEntries(t, threatCite(t), leftOut, normalised));
   const pack: Pack = {
     id: "wrath-and-glory-threats",
+    name: "Wrath & Glory threats",
     // 0.1.2: a weapon's melee and Traits as text, which a strike reads (#325). 0.1.3: Mob content (#325).
-    version: "0.1.3",
+    // 0.1.4: the pack's name.
+    version: "0.1.4",
     ruleset: THREAT_RULESET,
     license: "private",
     entries,
@@ -249,8 +253,9 @@ export function buildCustomThreatPack(exported: CampaignExport): {
     .replace(/-+$/, "");
   const pack: Pack = {
     id: `${slug}${CUSTOM_SUFFIX}`,
-    // 0.1.2: Mob content, as the Threat pack's (#325).
-    version: "0.1.2",
+    name: `${exported.campaign.name.trim().slice(0, 64).trim() || "Campaign"}: own threats`,
+    // 0.1.2: Mob content, as the Threat pack's (#325). 0.1.3: the pack's name.
+    version: "0.1.3",
     ruleset: THREAT_RULESET,
     license: "original",
     entries,

@@ -118,19 +118,20 @@ const entry = (type: CatalogueEntry["type"], key: string, r: Json): CatalogueEnt
 /** The packs' slugs and versions, which a room document expects (room.ts). */
 export const CATALOGUE_PACKS = {
   // 0.1.1: the homebrew records out, into their own pack (#325).
-  creation: { slug: "wrath-and-glory-creation", version: "0.1.1" },
+  creation: { slug: "wrath-and-glory-creation", name: "Wrath & Glory character options", version: "0.1.2" },
   // 0.1.1: the item kind as a tag, Keywords and an upgrade's slot in the body, and its host effects (#325).
   // 0.1.2: a weapon's numbers, melee, Strength and Traits, which a strike reads (#325).
   // 0.1.3: the homebrew records out, but those an official record names (§11.47) (#325).
-  wargear: { slug: "wrath-and-glory-wargear", version: "0.1.3" },
-  homebrew: { slug: "wrath-and-glory-homebrew", version: "0.1.0" },
+  wargear: { slug: "wrath-and-glory-wargear", name: "Wrath & Glory wargear", version: "0.1.4" },
+  homebrew: { slug: "wrath-and-glory-homebrew", name: "Wrath & Glory homebrew", version: "0.1.1" },
 } as const;
 
 const pack = (
-  { slug, version }: { slug: string; version: string },
+  { slug, name, version }: { slug: string; name: string; version: string },
   entries: CatalogueEntry[],
 ): Pack<CatalogueEntry> => ({
   id: slug,
+  name,
   version,
   ruleset: { id: "wrath-and-glory", range: "^0.2.0" },
   license: "private",

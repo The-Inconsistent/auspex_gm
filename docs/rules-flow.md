@@ -1562,6 +1562,11 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      The call form starts at DN 3 with no bonus dice. DN 3 is a house ruling, the DN most tables agree on for an even
      Test, and not a printed default; the GM types over it. Rulesets 0.1.22 and 0.2.23. *User rulings, 2026-12-15 (the
      tick) and 2026-12-16 (DN 3).*
+213. **An offer's label names the event only** ("Complication", "Failed Fear"): InconsisTable adds what it changes, so a
+     label that said "+1 Ruin" read twice. The builder's cites for the one Background bonus (Core p.43) and an unlisted
+     language (Core p.31) give the book's page, and a write-in Keyword gives "GM", not this file's section (§11.22,
+     §11.25, §11.50), which a player cannot open. Rulesets 0.1.23 and 0.2.24.
+     Each pack carries the name InconsisTable's screens show in place of its id (its house decision #239).
 
 ---
 
