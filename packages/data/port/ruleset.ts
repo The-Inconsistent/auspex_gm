@@ -7,6 +7,7 @@
 import {
   AMMO_TYPES,
   ASCENSION_XP,
+  MAX_TIER,
   Attitude,
   ATTITUDE_DN,
   ATTRIBUTE_NAMES,
@@ -400,17 +401,16 @@ const spends = ({ ledger }: { ledger: boolean }) =>
       cite: "Core p.196, p.323",
     },
     {
-      // Manifest a psychic power: once a Round in a fight, whether or not it succeeds (p.259, rules-flow §11.181); with a
-      // Wrath Die showing 1 the GM opens Perils of the Warp with the extra ones (pp.263-264). A spend's `then` takes
-      // no condition, so Perils is always offered; the count starts at 0 so a Manifest with no 1 is recorded as it
-      // was, the platform carries it to Perils at its own least, 1, and the GM leaves that offer unapplied (§11.191).
+      // Manifest a psychic power: once a Round in a fight, whether or not it succeeds (p.259, rules-flow §11.181); only
+      // with a Wrath Die showing 1 is Perils of the Warp offered, with the extra ones (pp.263-264; InconsisTable's house
+      // decision #169, rules-flow §11.214).
       id: "manifest",
       label: "Manifest a power",
       cost: [],
       if: PSYKER,
       inputs: { ones: { label: "Wrath Dice showing 1", min: 0, max: "10" } },
       limit: { per: "round", max: 1 },
-      then: { table: TABLES.perils, inputs: { ones: "ones" } },
+      then: { table: TABLES.perils, inputs: { ones: "ones" }, if: "ctx.ones >= 1" },
       entities: ["agent", "threat"],
       cite: "Core p.259, p.263",
     },
@@ -1049,7 +1049,15 @@ function layoutOf({ ledger }: { ledger: boolean }) {
         {
           id: "who",
           label: "Agent",
-          show: [{ widget: "strip", bind: { title: "name", values: ["species", "archetype", "xp", "derived.rank"] } }],
+          show: [
+            {
+              widget: "strip",
+              bind: {
+                title: "name",
+                values: ["derived.tier", "species", "xp", "derived.rank", "archetype", "keywords"],
+              },
+            },
+          ],
         },
         {
           id: "attributes",
@@ -1590,7 +1598,32 @@ export const withoutBuildReaders = <R extends object>(r: R) => ({
   layout: {},
   strikes: undefined,
   checklist: undefined,
+  notices: undefined,
 });
+
+// What only a saved build can tell (InconsisTable's house decision #168, rules-flow §11.214): who has XP to spend when a
+// session starts (pp.146, 148), one line each as a rule names one Agent, and that the group may Ascend (p.147), once
+// every Agent still in play has earned ASCENSION_XP in the Tier (`ascensionGroup`: the Dead and the Lost don't count).
+const LEDGER_NOTICES = [
+  {
+    id: "unspentXp",
+    when: "sessionStart",
+    entities: ["agent"],
+    if: `${opt("xp")} > build.xpSpent`,
+    params: { left: `${opt("xp")} - build.xpSpent` },
+    text: "{name} has {left} XP to spend",
+    cite: "Core p.146, p.148",
+  },
+  {
+    id: "groupAscend",
+    when: "crossed",
+    entities: ["agent"],
+    group: "every",
+    if: `campaign.tier < ${MAX_TIER} && (${DEAD} || ${opt("res.corruption")} >= ${CHAOS_SPAWN_AT} || ${opt("xp")} - build.xpAtAscension >= ${ASCENSION_XP})`,
+    text: "Everyone has earned enough XP in this Tier: the group may Ascend",
+    cite: "Core p.147",
+  },
+];
 
 /**
  * The ruleset. By default (0.1.x) a character is copied in by hand through the `creation` steps. With
@@ -1654,8 +1687,9 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
     // sheet's meanings on tap (`meanings.ts`, §11.206) and the GM's codex, tables and generators in Vietnamese too.
     // 0.1.20: Corruption and Wealth on the strip, as PARTY's card shows them (§11.207). 0.1.21: allies and followers
     // (the party side, FIGHTS AS, GIVE, an ally's asks and its phone; §11.208, §11.211). 0.1.22: Wounded as the GM's
-    // mark, and the call form's DN 3 and no bonus (§11.212).
-    version: "0.1.23",
+    // mark, and the call form's DN 3 and no bonus (§11.212). 0.1.24: Perils only on a 1, Glory within the pool, the Tier
+    // and Keywords on the sheet (§11.214).
+    version: "0.1.24",
     // The language a label falls back to where a viewer's has none (InconsisTable's house decision #211).
     language: "en",
     // InconsisTable's engine reports no core version yet: the range its samples declare (rules-flow §11.186).
@@ -1680,6 +1714,8 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
             ...party,
             cite: "Core p.40, p.372",
           })),
+          // The campaign's Tier, on the sheet's head beside the Species (sheet-head.tsx; p.40).
+          { id: "tier", label: "Tier", expr: "campaign.tier", ...party, cite: "Core p.20" },
           {
             id: "strengthTotal",
             label: "Strength (with Powered)",
@@ -2259,12 +2295,13 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
       // What the notices below cannot say (rules-flow §11.187).
       {
         id: "unspentXpUntold",
-        text: "Session start does not name who has XP left to spend: a rule cannot read the XP a build has spent. Each player's sheet shows it.",
+        text: "Session start does not name who has XP left to spend: a character copied in by hand keeps no record of what it spent.",
         cite: "Core p.146, p.148",
       },
+      // The ledger ruleset says both (LEDGER_NOTICES): only a saved build knows what was spent and when it Ascended.
       {
         id: "groupAscendUntold",
-        text: "Session end does not say the group may Ascend: a rule reads one Agent, and Ascending needs every Agent's XP. The GM checks PARTY.",
+        text: "Session end does not say the group may Ascend: a character copied in by hand keeps no record of when it Ascended. The GM checks PARTY.",
         cite: "Core p.147",
       },
       // What a called Test's offers cannot say (rules-flow §11.188).
@@ -2315,11 +2352,6 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
         id: "tableDiceTyped",
         text: "A row's dice (1d3, 1d6+1 and the like) are rolled at the table and their total typed into the table's input before APPLY.",
         cite: "Core p.198, p.264",
-      },
-      {
-        id: "gloryWithinPool",
-        text: "The Glory stepper of a Critical Hit goes to 10: the GM spends no more than the pool holds.",
-        cite: "Core p.197",
       },
       {
         id: "perilsThreatCorruption",
@@ -2519,7 +2551,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
   const params = buildParams();
   return {
     ...ruleset,
-    version: "0.2.24",
+    version: "0.2.25",
     // Chaos Spawn: the character is lost and the GM takes it over (Core p.286, `pcStatus`). The default ruleset has no
     // such state; the ledger's `build.gone` names this one beside Dead.
     health: {
@@ -2547,8 +2579,9 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
     // Agent (built by `build`, not `creation`) is read as spawned and has no class; the budget comes back once the
     // platform leaves `build.actor` out of it.
     spawn: { options: SPAWN.options, adjust: SPAWN.adjust },
+    notices: [...ruleset.notices, ...LEDGER_NOTICES],
     decisions: [
-      ...ruleset.decisions,
+      ...ruleset.decisions.filter((d) => d.id !== "unspentXpUntold" && d.id !== "groupAscendUntold"),
       {
         id: "budgetByHand",
         text: "The encounter budget is the GM's in this ruleset: two Troops per Agent, half in Mobs, one Elite or Adversary, at most 10 enemies, doubled in a fortified position.",

@@ -1567,6 +1567,13 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      language (Core p.31) give the book's page, and a write-in Keyword gives "GM", not this file's section (§11.22,
      §11.25, §11.50), which a player cannot open. Rulesets 0.1.23 and 0.2.24.
      Each pack carries the name InconsisTable's screens show in place of its id (its house decision #239).
+214. **Four things the port now says that were left to the GM**, as this repo does. Manifest offers Perils of the Warp
+     only with a Wrath Die showing 1 (pp.263–264, §11.181). A Critical Hit's Glory stops at the party's pool (p.197). A
+     session's start names each Agent with XP to spend (pp.146, 148), one line each, where this repo writes one line for
+     the party; and the GM is told once when every Agent still in play has earned 100 XP in the Tier, so the group may
+     Ascend (p.147), not again at each session's end. Both read the saved build, so only the ledger ruleset says them.
+     The sheet's head carries the Tier and the Keywords (p.40). Rulesets 0.1.24 and 0.2.25. This replaces what §11.187
+     and §11.191 say of the same. *InconsisTable's house decisions #168, #169, #192.*
 
 ---
 

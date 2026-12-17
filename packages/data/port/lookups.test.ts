@@ -41,7 +41,14 @@ type Step =
   | { kind: "grant"; entry: string; has: boolean };
 type Plan = { ok: true; total: number; entry: number; steps: Step[] } | { ok: false; code: string };
 type Lookups = {
-  planLookup(a: { compiled: unknown; tableId: string; result: number; inputs: object; scope: object }): Plan;
+  planLookup(a: {
+    compiled: unknown;
+    tableId: string;
+    result: number;
+    inputs: object;
+    scope: object;
+    pools?: Record<string, number>;
+  }): Plan;
   deriveValues(a: {
     compiled: unknown;
     entity: string;
@@ -121,6 +128,7 @@ test("a Critical Hit typed in applies what planApply applies (Resilience, dice, 
             result,
             inputs: { under, rolled, glory },
             scope: agent(),
+            pools: { glory: 3 },
           });
           assert.ok(plan.ok, `${result}`);
           const want = planApply({
@@ -135,6 +143,17 @@ test("a Critical Hit typed in applies what planApply applies (Resilience, dice, 
         }
   }
   assert.ok(checked > 200, `${checked} cases`);
+  // The Glory spent stops at the pool (InconsisTable's house decision #192, §11.214).
+  const spend = (glory: number, held: number) =>
+    L.planLookup({
+      compiled: compiled(),
+      tableId: TABLES.criticalHits,
+      result: 11,
+      inputs: { under: false, rolled: 1, glory },
+      scope: agent(),
+      pools: { glory: held },
+    }).ok;
+  assert.deepEqual([spend(0, 0), spend(1, 0), spend(2, 2), spend(3, 2)], [true, false, true, false]);
 });
 
 test("Perils reads the row perilsRow reads, and applies what planApply applies", { skip }, () => {
@@ -299,9 +318,11 @@ test("sustaining adds sustainPenalty's DN to every Test, and Manifest opens Peri
       r.spends as { id: string; if?: string; limit?: object; then?: object; inputs: { ones: { min: number } } }[]
     ).find((s) => s.id === "manifest")!;
     assert.deepEqual(manifest.limit, { per: "round", max: 1 });
-    assert.deepEqual(manifest.then, { table: TABLES.perils, inputs: { ones: "ones" } });
-    // A Manifest with no Wrath Die showing 1 is recorded as 0; Perils, which starts at 1, is offered all the same and
-    // left unapplied by the GM (§11.191).
+    // Perils is offered only with a Wrath Die showing 1 (pp.263-264, §11.214).
+    assert.deepEqual(manifest.then, { table: TABLES.perils, inputs: { ones: "ones" }, if: "ctx.ones >= 1" });
+    const opens = (ones: number) =>
+      engine!.evaluate({ node: engine!.parseExpr("ctx.ones >= 1"), scope: { ctx: { ones } } });
+    assert.deepEqual([0, 1, 3].map(opens), [false, true, true]);
     const perils = (r.tables as Record<string, { inputs: { id: string; min: number }[] }>)[TABLES.perils]!;
     assert.equal(manifest.inputs.ones.min, 0);
     assert.equal(perils.inputs.find((x) => x.id === "ones")!.min, 1);
