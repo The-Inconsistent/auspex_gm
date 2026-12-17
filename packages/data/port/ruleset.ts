@@ -37,6 +37,7 @@ import {
   RARITY_DN,
   MAX_MUTATIONS,
   MOB_MIN,
+  MONSTROUS_IMMUNE,
   THREAT_PROFILES,
   SEVERITIES,
   SKILLS,
@@ -577,6 +578,19 @@ const ENDURING_NOTICES = Array.from({ length: 10 }, (_, i) => ({
   text: "{name}: Enduring Life, roll 1d6 Corruption",
   cite: "Core p.294",
 }));
+
+// A hit on a psyker sustaining powers calls for a Willpower Test or every sustained power ends (p.265): DN the Wounds and
+// Shock that hit did, plus the sustaining penalty (sustainHitReminder, psychic.ts; rules-flow §11.182, §11.215).
+const SUSTAIN_HIT = {
+  id: "sustainHit",
+  when: "crossed",
+  entities: ["agent", "threat"],
+  if: "has(sustaining) && count(sustaining) > 0",
+  rises: `${opt("res.wounds")} + ${opt("res.shock")}`,
+  params: { dn: `ctx.rose + ${SUSTAIN}` },
+  text: "{name} was hit while sustaining: Willpower Test DN {dn}, or all sustained powers end",
+  cite: "Core p.265",
+};
 
 // Rank rises by 1 per 40 XP earned, to 3 (Core p.146): one notice per Rank reached, as session.end names it.
 const RANKS = [2, 3] as const;
@@ -1162,8 +1176,8 @@ function layoutOf({ ledger }: { ledger: boolean }) {
 // The phone's fight panels (InconsisTable's house decision #114), Auspex's phone Fight tab in the ruleset's own words:
 // INCOMING on a foe's Turn (incoming.tsx, rules-flow §11.175), YOU'RE HIT when Wounds rise (hit-sheet.tsx, §11.172),
 // AMBUSHED (ambushed.tsx, §11.177), DYING (dying.tsx) and the combat options on the Agent's Turn (combat-options.tsx).
-// Each reads only what a player reads of their own Agent. An attacker's class (a Troop lands no Critical Hit, p.323) is
-// the GM's to say: a panel reads no foe. Exhausted is read from Shock alone: a panel reads no Condition (§11.201).
+// Each reads only what a player reads of their own Agent, and INCOMING the acting Threat's class when the GM shows it in
+// full (InconsisTable's house decision #180): a phone is sent no class for one shown by its bars or hidden. Exhausted is read from Shock alone: a panel reads no Condition (§11.201).
 const EXHAUSTED = "res.shock > derived.maxShock";
 const PANELS = [
   {
@@ -1189,6 +1203,7 @@ const PANELS = [
     label: "Incoming",
     cite: "Core pp.182-183, p.192",
     entities: ["agent"],
+    foe: "threat",
     when: "ctx.fight.foeActing",
     lines: [
       { text: "It needs Icons up to your Defence to hit you, before the cover the GM calls", cite: "Core p.182" },
@@ -1199,6 +1214,11 @@ const PANELS = [
         cite: "Core p.196",
       },
       { text: "You're Exhausted: you can't roll Determination", when: EXHAUSTED, cite: "Core p.199" },
+      {
+        text: "It's a Troop: it can't land a Critical Hit on you",
+        when: 'at(ctx.foe.class, campaign.tier) == "troop"',
+        cite: "Core p.323",
+      },
       {
         text: "You hold your action: to cut into this Turn, say so for an opposed Initiative Test",
         when: "ctx.fight.held",
@@ -1688,8 +1708,9 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
     // 0.1.20: Corruption and Wealth on the strip, as PARTY's card shows them (§11.207). 0.1.21: allies and followers
     // (the party side, FIGHTS AS, GIVE, an ally's asks and its phone; §11.208, §11.211). 0.1.22: Wounded as the GM's
     // mark, and the call form's DN 3 and no bonus (§11.212). 0.1.24: Perils only on a 1, Glory within the pool, the Tier
-    // and Keywords on the sheet (§11.214).
-    version: "0.1.24",
+    // and Keywords on the sheet (§11.214). 0.1.25: a Monstrous Creature's immunities, the Willpower Test after a hit and
+    // a Troop's note on INCOMING (§11.215).
+    version: "0.1.25",
     // The language a label falls back to where a viewer's has none (InconsisTable's house decision #211).
     language: "en",
     // InconsisTable's engine reports no core version yet: the range its samples declare (rules-flow §11.186).
@@ -2108,6 +2129,10 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
         ? { duration: "ownTurnEnd", from: "nextOwnTurn" }
         : { duration: "manual" }),
       ...(RATED.has(name) && { stacking: "stack" }),
+      // A Monstrous Creature never takes it (p.323); the platform refuses it, and a table's line leaves it out.
+      ...((MONSTROUS_IMMUNE as readonly string[]).includes(name) && {
+        immune: { if: `${CLASS} == "monstrous"`, entities: ["threat"] },
+      }),
       ...CONDITION_LINES[name],
       ...party,
     })),
@@ -2333,11 +2358,6 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
         cite: "Core p.205, p.229",
       },
       {
-        id: "monstrousImmuneByHand",
-        text: "Monstrous Creatures are immune to Fear, Pinned and Staggered: the GM leaves those off them.",
-        cite: "Core p.323",
-      },
-      {
         id: "enduringLifeOnGain",
         text: "Gaining Enduring Life with Traumatic Injuries already taken tells a 1d6 Corruption roll for each: the GM ignores those.",
         cite: "Core p.294",
@@ -2369,8 +2389,8 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
         cite: "Core pp.288-295",
       },
       {
-        id: "sustainHitByHand",
-        text: "After a sustaining psyker takes damage, the Willpower Test (DN the Wounds and Shock taken plus 2 per power) is the GM's to call: a reminder has no moment after a hit.",
+        id: "sustainHitAnyRise",
+        text: "The Willpower Test line follows any rise in a sustaining psyker's Wounds and Shock: the GM ignores it for Perils of the Warp and the psyker's own costs, and calls the Test for a Dying psyker, whose hits are Injuries, or a Mob, whose hits are members.",
         cite: "Core p.265",
       },
       {
@@ -2487,6 +2507,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
         cite: l.chaosSpawn ? "Core p.286" : "Core pp.286-287",
       })),
       ...ENDURING_NOTICES,
+      SUSTAIN_HIT,
     ],
     // Until the creation catalogue and the XP ledger are ported, a character is copied in from a finished sheet:
     // free input, nothing priced, each value checked only against its field's own range. Only the Attributes are
@@ -2551,7 +2572,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
   const params = buildParams();
   return {
     ...ruleset,
-    version: "0.2.25",
+    version: "0.2.26",
     // Chaos Spawn: the character is lost and the GM takes it over (Core p.286, `pcStatus`). The default ruleset has no
     // such state; the ledger's `build.gone` names this one beside Dead.
     health: {

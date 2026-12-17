@@ -4,12 +4,13 @@ import {
   CONDITIONS,
   corruptionGain,
   ENDURING_LIFE,
+  MONSTROUS_IMMUNE,
   TIMED_CONDITIONS,
   TURN_END_REMINDERS,
   TURN_START_REMINDERS,
 } from "@wg/shared";
 import { loadEngine } from "./engine.ts";
-import { buildRuleset, idOf } from "./ruleset.ts";
+import { buildRuleset, idOf, THREAT_CLASSES } from "./ruleset.ts";
 
 // What a called Test offers, the reminders, the Conditions' timing and stacks, the rests and Enduring Life's notices
 // (InconsisTable's house decisions #79 to #81), against this repo's tally, state.ts and character actions. Skipped
@@ -84,6 +85,29 @@ test("a Condition reminds at the Turn's start or end exactly where this repo's t
     if (at) assert.ok(c.text!.startsWith(`${name}:`) && c.text!.length <= 120, name);
   }
 });
+
+test(
+  "only a Monstrous Creature is immune, at the campaign's Tier, and only to what combatant.update refuses",
+  { skip },
+  () => {
+    for (const name of CONDITIONS) {
+      const { immune } = plain.conditions.find((x) => x.id === idOf(name))! as {
+        immune?: { if: string; entities: string[] };
+      };
+      assert.equal(immune !== undefined, (MONSTROUS_IMMUNE as readonly string[]).includes(name), name);
+      if (!immune) continue;
+      assert.deepEqual(immune.entities, ["threat"]);
+      for (const cls of Object.values(THREAT_CLASSES))
+        for (const tier of [1, 5]) {
+          // Its class at the other Tier says nothing: the class in play is the column of the campaign's Tier.
+          const other = cls === "monstrous" ? "elite" : "monstrous";
+          const fields = { "class.t1": tier === 1 ? cls : other, "class.t5": tier === 5 ? cls : other };
+          const scope = engine!.actorScope({ fields, campaign: { tier } });
+          assert.equal(ev(immune.if, scope), cls === "monstrous", `${name}, ${cls} at Tier ${tier}`);
+        }
+    }
+  },
+);
 
 test("the round-end reminders: a held action is lost, the ambushed act from Round 2", { skip }, () => {
   const lines = (scope: Record<string, unknown>) =>

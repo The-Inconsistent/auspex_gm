@@ -1574,6 +1574,14 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      Ascend (p.147), not again at each session's end. Both read the saved build, so only the ledger ruleset says them.
      The sheet's head carries the Tier and the Keywords (p.40). Rulesets 0.1.24 and 0.2.25. This replaces what §11.187
      and §11.191 say of the same. *InconsisTable's house decisions #168, #169, #192.*
+215. **Three more the port now says.** A Monstrous Creature takes no Fear, Pinned or Staggered (p.323): the platform
+     refuses the Condition and a table's line leaves it out, reading the class at the campaign's Tier. A hit on a psyker
+     sustaining powers tells whoever applied it the Willpower Test and its DN, the Wounds and Shock of that hit plus 2
+     per power (p.265). The line follows any rise in the two, so unlike §11.182 it also comes after Perils' own damage
+     and the psyker's own costs, where the GM ignores it; a Dying psyker's hit is a Traumatic Injury and a Mob's is a
+     member, so for those the GM calls the Test. INCOMING says a Troop can't land a Critical Hit (p.323), only while the
+     GM shows that Threat in full (§11.56, §11.175). Rulesets 0.1.25 and 0.2.26. This replaces what §11.188 and §11.201
+     say of the same. *InconsisTable's house decisions #174, #180.*
 
 ---
 

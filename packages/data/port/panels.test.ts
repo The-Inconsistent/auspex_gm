@@ -24,6 +24,25 @@ test("every panel reads only what a player's served copy keeps, in both rulesets
   }
 });
 
+test("INCOMING says a Troop lands no Critical Hit, from the class at the campaign's Tier", { skip }, () => {
+  type Panel = { id: string; foe?: string; lines: { text: string; when?: string }[] };
+  const panel = (buildRuleset() as unknown as { panels: Panel[] }).panels.find((p) => p.id === "incoming")!;
+  assert.equal(panel.foe, "threat");
+  const line = panel.lines.find((l) => l.when?.includes("ctx.foe"))!;
+  const says = (t1: string, t2: string, tier: number) =>
+    engine!.evaluate({
+      node: engine!.parseExpr(line.when!),
+      scope: engine!.actorScope({
+        fields: {},
+        campaign: { tier },
+        ctx: { foe: engine!.actorScope({ fields: { "class.t1": t1, "class.t2": t2 } }) },
+      }),
+    });
+  assert.equal(says("troop", "elite", 1), true);
+  assert.equal(says("elite", "troop", 1), false);
+  assert.equal(says("elite", "troop", 2), true);
+});
+
 test("the combat options list every combat action once, in Auspex's groups, for every seat", () => {
   const actions = buildCodexPack().entries.filter((e) => e.type === "combatAction");
   const rules = rulesList().filter((r) => r.kind === "action");
