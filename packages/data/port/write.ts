@@ -2,7 +2,7 @@
 // `bun packages/data/port/write.ts <ruleset file> [<pack file>]`; and, for its ledger builder, the ledger ruleset and
 // the creation and wargear packs: `... [--ledger <file>] [--creation <file>] [--wargear <file>]` (with or without the
 // ruleset file), and the homebrew books' pack (`--homebrew <file>`); and the World, this app's look: `... [--world <file>]`. Import the files through InconsisTable's
-// /library; the Mutation and codex packs (`--mutations <file>`, `--codex <file>`); and a campaign export of this app as a room document (`--room <export file> <room file>`, room.ts), which
+// /library; the Mutation and codex packs (`--mutations <file>`, `--codex <file>`); the NPCs from Archetypes (`--archetypes <file>`); and a campaign export of this app as a room document (`--room <export file> <room file>`, room.ts), which
 // InconsisTable's IMPORT A ROOM takes. All are private content: keep them out of both repos (`port-out/` is ignored).
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -19,7 +19,7 @@ import {
 } from "./engine.ts";
 import { buildCodexPack } from "./codex-packs.ts";
 import { buildMutationPack } from "./mutations.ts";
-import { buildCustomThreatPack, buildPack, type LeftOut, type Pack } from "./pack.ts";
+import { buildArchetypePack, buildCustomThreatPack, buildPack, type LeftOut, type Pack } from "./pack.ts";
 import { buildRoomDocument, PortExport, Refusal } from "./room.ts";
 import { buildRuleset, withoutBuildReaders } from "./ruleset.ts";
 import { buildWorld } from "./world.ts";
@@ -43,6 +43,7 @@ const { values: flags, positionals } = parseArgs({
     world: { type: "string" },
     mutations: { type: "string" },
     codex: { type: "string" },
+    archetypes: { type: "string" },
   },
 });
 const [out, packOut] = positionals;
@@ -57,13 +58,14 @@ if (
     !flags.world &&
     !flags.mutations &&
     !flags.codex &&
+    !flags.archetypes &&
     !custom &&
     !room) ||
   (custom && custom.length !== 2) ||
   (room && room.length !== 2)
 ) {
   console.error(
-    "usage: bun packages/data/port/write.ts [<ruleset file> [<pack file>]] [--ledger <file>] [--creation <file>] [--wargear <file>] [--homebrew <file>] [--world <file>] [--mutations <file>] [--codex <file>] [--custom-threats <export file> <pack file>] [--room <export file> <room file>]",
+    "usage: bun packages/data/port/write.ts [<ruleset file> [<pack file>]] [--ledger <file>] [--creation <file>] [--wargear <file>] [--homebrew <file>] [--world <file>] [--mutations <file>] [--codex <file>] [--archetypes <file>] [--custom-threats <export file> <pack file>] [--room <export file> <room file>]",
   );
   process.exit(2);
 }
@@ -79,7 +81,7 @@ if (engine === null) console.warn("InconsisTable is not checked out beside this 
 const ruleset = buildRuleset();
 let compiled: ReturnType<NonNullable<typeof engine>["compileRuleset"]> | null = null;
 // Only what is written against it: a room document is checked against the platform's RoomDocument alone.
-if (engine !== null && (out || packOut || custom)) {
+if (engine !== null && (out || packOut || custom || flags.archetypes)) {
   compiled = engine.compileRuleset(ruleset);
   if (!compiled.ok) refuse(compiled.problems);
   else if (!checksCodex(engine, ruleset))
@@ -110,6 +112,7 @@ function writeThreatPack(
     console.log(`left out, ${reason}: ${ids.length} (e.g. ${[...new Set(ids)].slice(0, 5).join(", ")})`);
 }
 if (packOut) writeThreatPack(packOut, buildPack());
+if (flags.archetypes) writeThreatPack(flags.archetypes, buildArchetypePack());
 if (custom) {
   const [exportFile, file] = custom as [string, string];
   const exported = PortExport.safeParse(JSON.parse(readFileSync(exportFile, "utf8")));

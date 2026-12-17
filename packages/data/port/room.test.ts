@@ -17,7 +17,7 @@ import { buildParams } from "./build-params.ts";
 import { buildCreationPacks, CATALOGUE_PACKS } from "./creation-packs.ts";
 import { loadCoreSchema, loadEngine } from "./engine.ts";
 import { buildCodexPack, testOf } from "./codex-packs.ts";
-import { buildCustomThreatPack, buildPack } from "./pack.ts";
+import { ARCHETYPE_PACK, buildArchetypePack, buildCustomThreatPack, buildPack } from "./pack.ts";
 import { buildRoomDocument, CAPS, PortExport, Refusal, relicWords, RELIC_POWER_MAX } from "./room.ts";
 import { buildRuleset } from "./ruleset.ts";
 import { buildWorld, HANDOUT_DEFAULT_HEADER } from "./world.ts";
@@ -483,6 +483,7 @@ test("the room: name, next session, Tier, pools, and the versions it expects", (
       CATALOGUE_PACKS.wargear,
       CATALOGUE_PACKS.homebrew,
       { slug: threatPack.id, version: threatPack.version },
+      ARCHETYPE_PACK,
       { slug: "wrath-and-glory-mutations", version: "0.1.1" },
       { slug: "wrath-and-glory-codex", version: "0.1.4" },
       { slug: buildCustomThreatPack(exported).pack.id, version: "0.1.4" },
@@ -604,11 +605,12 @@ test("factions, NPCs, places, handouts and items", () => {
   assert.equal(quill.gmNotes, undefined);
   assert.equal(quill.visibility, undefined);
   assert.deepEqual(entry(ID.herald).fields, { attitude: "friendly", fightsAs: "ally", stats: "custom-scrap-thrall" });
-  // A Threat by default writes no FIGHTS AS; an Archetype's build is a note line (§11.209); a GIVE to an Agent the
+  // A Threat by default writes no FIGHTS AS; an Archetype's is its NPC of the Archetype pack (§11.218); a GIVE to an Agent the
   // file lacks is reported.
   const medic = entry(ID.medic);
-  assert.deepEqual([medic.fields, medic.follows], [undefined, undefined]);
-  assert.equal(medic.gmNotes, "Stat block: the sister-hospitaller Archetype's suggested build (Core p.326)");
+  assert.deepEqual([medic.fields, medic.follows], [{ stats: "archetype-sister-hospitaller" }, undefined]);
+  assert.equal(medic.gmNotes, undefined);
+  assert.ok(buildArchetypePack().pack.entries.some((e) => e.key === medic.fields!.stats));
   assert.equal(entry(ID.quill).follows, undefined);
 
   const hive = entry(ID.hive);
@@ -856,7 +858,6 @@ test("the report counts exactly what the file has that the document holds no str
     "left out: a hand-made weapon's profile: its name is carried": stats.weapons.length,
     "left out: a hazard Test's purpose": 1,
     "left out: a hazard its place no longer lists": 1,
-    "gm notes: a stat block built from an Archetype": 1,
     "left out: a link to an entry not in the file": 3,
     "left out: a picture the file could not read": 1,
     "left out: a portrait bundled with this app": 1,
