@@ -304,6 +304,15 @@ const PSYKER = `${opt("skill.psychicMastery")} > 0 || (has(keywords) && contains
 // words of this repo's call form (TEST_KIND_LABELS, test-call.ts). The options are the printed Skill and Attribute names.
 const INPUT_WORDS = { dn: "DN", bonus: "Bonus dice" } as const;
 const SKILL_WORDS = () => Object.fromEntries((Object.keys(SKILLS) as Skill[]).map((s) => [idOf(s), s]));
+// A Threat's choices in words, where the sheet and InconsisTable's creature editor name them (rules-flow §11.217).
+const firstCapital = (values: readonly string[]) =>
+  Object.fromEntries(values.map((v) => [v, v[0]!.toUpperCase() + v.slice(1)]));
+const FACTION_WORDS = {
+  ...firstCapital(Threat.shape.faction.options.map(idOf)),
+  imperial: "Imperium",
+  tau: "T'au",
+};
+const SIZE_WORDS = { ...firstCapital(ThreatSize.options.map(idOf)), avg: "Average" };
 const ATTRIBUTE_WORDS = () => Object.fromEntries(ATTRIBUTES.map((a) => [idOf(a), ATTRIBUTE_NAMES[a]]));
 
 // What a player may ask the GM to spend, or the GM does in one tap (InconsisTable's house decision #84): this repo's
@@ -1053,8 +1062,68 @@ function layoutOf({ ledger }: { ledger: boolean }) {
     // INCOMING on a foe's Turn, AMBUSHED, and its asks. No attack guide: a player's copy has no Weapon Skill or Ballistic
     // Skill (shownInFull), so `threatAttack` would count the Default pool; the follower's own stat block (FOLLOWERS)
     // has them.
+    // Its sheet is its printed stat block, in the book's order, with the GM's own text under an ability's name
+    // (rules-flow §11.217); its weapons are in the strike guide. A phone has it for a Threat shown in full (§11.56).
     threat: {
-      sections: [],
+      sections: [
+        { id: "who", label: "Threat", show: ["faction", "size", "keywords"] },
+        {
+          id: "attributes",
+          label: "Attributes",
+          show: [{ widget: "grid", variant: "columns", bind: { ratings: ATTRIBUTES.map(attrPath) } }],
+        },
+        {
+          id: "traits",
+          label: "Traits",
+          show: [
+            {
+              widget: "frames",
+              bind: {
+                values: [
+                  "stat.speed",
+                  "derived.defence",
+                  "derived.resilience",
+                  "stat.conviction",
+                  "stat.resolve",
+                  "stat.personalRuin",
+                  "stat.passiveAwareness",
+                ],
+              },
+            },
+            "stat.armourNote",
+          ],
+        },
+        {
+          id: "skills",
+          label: "Skills",
+          show: [
+            {
+              widget: "grid",
+              variant: "pairs",
+              bind: { ratings: [...skills.map((s) => `skill.${idOf(s)}`), "skill.default"] },
+            },
+          ],
+        },
+        {
+          id: "pools",
+          label: "In play",
+          show: [
+            { widget: "track", label: "Wounds", bind: { value: "res.wounds", max: "derived.maxWounds" } },
+            { widget: "track", label: "Shock", bind: { value: "res.shock", max: "derived.maxShock" } },
+            "res.members",
+          ],
+        },
+        {
+          id: "determination",
+          label: "Determination",
+          show: ["determination.cost", "determination.currency", "determination.pool"],
+        },
+        {
+          id: "abilities",
+          label: "Abilities",
+          show: ["abilities", "bonuses", "options", "mobAbilities", "mobOptions"],
+        },
+      ],
       trackerRow: ["res.personalRuin"],
       phoneTurn: [
         ...PANELS.filter((p) => p.entities.includes("threat")).map((p) => ({ widget: "panel", variant: p.id })),
@@ -1715,8 +1784,9 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
     // mark, and the call form's DN 3 and no bonus (§11.212). 0.1.24: Perils only on a 1, Glory within the pool, the Tier
     // and Keywords on the sheet (§11.214). 0.1.25: a Monstrous Creature's immunities, the Willpower Test after a hit and
     // a Troop's note on INCOMING (§11.215). 0.1.26: scaling and the budget count the whole roster while nobody holds a
-    // seat (§11.216).
-    version: "0.1.26",
+    // seat (§11.216). 0.1.27: a Threat's weapons are its own parts, and its abilities, bonuses and options lines of a
+    // name and the GM's own text (§11.217).
+    version: "0.1.27",
     // The language a label falls back to where a viewer's has none (InconsisTable's house decision #211).
     language: "en",
     // InconsisTable's engine reports no core version yet: the range its samples declare (rules-flow §11.186).
@@ -1806,8 +1876,19 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
         base: "actor",
         fields: shownInFull({
           name: { type: "text", label: "Name", visibility: "public" },
-          faction: { type: "enum", label: "Faction", values: Threat.shape.faction.options.map(idOf) },
-          size: { type: "enum", label: "Size", values: ThreatSize.options.map(idOf), cite: statCite("Size") },
+          faction: {
+            type: "enum",
+            label: "Faction",
+            values: Threat.shape.faction.options.map(idOf),
+            labels: FACTION_WORDS,
+          },
+          size: {
+            type: "enum",
+            label: "Size",
+            values: ThreatSize.options.map(idOf),
+            labels: SIZE_WORDS,
+            cite: statCite("Size"),
+          },
           // The class printed for each Tier, as the book prints it (p.323); the class in play is the column of the
           // campaign's Tier.
           ...Object.fromEntries(
@@ -1817,6 +1898,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
                 type: "enum",
                 label: `Class at Tier ${n}`,
                 values: Object.values(THREAT_CLASSES),
+                labels: firstCapital(Object.values(THREAT_CLASSES)),
                 cite: statCite("Tier and Threat"),
               },
             ]),
@@ -1853,19 +1935,21 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
             type: "enum",
             label: "Determination: paid in",
             values: ["ruin", "glory"],
+            labels: firstCapital(["ruin", "glory"]),
             cite: statCite("Determination"),
           },
-          // Names only: the book's text for each stays in the book.
-          abilities: { type: "list", label: "Abilities", cite: statCite("Action") },
-          bonuses: { type: "list", label: "Bonuses", cite: statCite("Bonuses") },
-          options: { type: "list", label: "Options", cite: "Core p.323" },
-          // The keys of this Threat's weapon entries: from its abilities, and from its options.
-          weapons: { type: "list", label: "Weapons", cite: "Core p.323" },
-          variantWeapons: { type: "list", label: "Option weapons", cite: "Core p.323" },
-          // A Mob's own abilities and options by name, and the keys of their weapons (p.324, #325).
-          mobAbilities: { type: "list", label: "Mob abilities", cite: "Core p.324" },
-          mobOptions: { type: "list", label: "Mob options", cite: "Core p.324" },
-          mobWeapons: { type: "list", label: "Mob weapons", cite: "Core p.324" },
+          // The book packs carry names only (the book's text for each stays in the book); a GM's own Threat may carry
+          // the GM's own text after each name, as a line's second line (house decisions #241, #242; rules-flow §11.217).
+          abilities: { type: "list", label: "Abilities", lines: true, cite: statCite("Action") },
+          bonuses: { type: "list", label: "Bonuses", lines: true, cite: statCite("Bonuses") },
+          options: { type: "list", label: "Options", lines: true, cite: "Core p.323" },
+          // The keys of this Threat's weapon entries: from its abilities, and from its options. They are its own parts.
+          weapons: { type: "list", label: "Weapons", parts: "weapon", cite: "Core p.323" },
+          variantWeapons: { type: "list", label: "Option weapons", parts: "weapon", cite: "Core p.323" },
+          // A Mob's own abilities and options, and the keys of their weapons (p.324, #325).
+          mobAbilities: { type: "list", label: "Mob abilities", lines: true, cite: "Core p.324" },
+          mobOptions: { type: "list", label: "Mob options", lines: true, cite: "Core p.324" },
+          mobWeapons: { type: "list", label: "Mob weapons", parts: "weapon", cite: "Core p.324" },
           sustaining,
           // A Mob's starting size (combatant.mobStart): two Troops or more (p.324, MOB_MIN); at most the 500 a Mob is
           // added with (combatant.addThreat, an app limit of this repo, not a rule). Unset for a single Threat.
@@ -2578,8 +2662,9 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
   const params = buildParams();
   return {
     ...ruleset,
-    // 0.2.27: the encounter budget, as the by-hand ruleset has it (§11.216).
-    version: "0.2.27",
+    // 0.2.27: the encounter budget, as the by-hand ruleset has it (§11.216). 0.2.28: the Threat's parts and lines, as
+    // the by-hand ruleset's 0.1.27 (§11.217).
+    version: "0.2.28",
     // Chaos Spawn: the character is lost and the GM takes it over (Core p.286, `pcStatus`). The default ruleset has no
     // such state; the ledger's `build.gone` names this one beside Dead.
     health: {
