@@ -1237,10 +1237,8 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      platform counts the Agents whose players hold a seat where this repo counted the Agents in the fight, which the
      ruleset's `decisions` say. A Champion's personal Ruin starts from its stat block (p.325). The budget (Threat
      Assessment p.8) reads two Troops per Agent, half in Mobs, one Elite or Adversary and 10 enemies tracked, doubled
-     when fortified; Monstrous Creatures have no line, as the book names no target. The ledger ruleset leaves the budget
-     out: the platform reads a budget line over every actor type its creation steps do not build, so the ledger's Agent,
-     which has no class, would be read as spawned; its `decisions` give the budget to the GM until the platform leaves
-     the built actor out. The converter writes a roster line's marker and its Profiles and Scaling as spawn options.
+     when fortified; Monstrous Creatures have no line, as the book names no target. The ledger ruleset has
+     it since 0.2.27 (§11.216). The converter writes a roster line's marker and its Profiles and Scaling as spawn options.
      *Issue #324's recommendation, 2026-11-26.*
 193. **The port's sheet, the GM's overrides and a build over a hand-made sheet** (InconsisTable's house decisions #83,
      #96; §11.160). The sheet is drawn with the platform's widgets as the book prints it (pp.40–41, the sheet p.372):
@@ -1582,6 +1580,11 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      member, so for those the GM calls the Test. INCOMING says a Troop can't land a Critical Hit (p.323), only while the
      GM shows that Threat in full (§11.56, §11.175). Rulesets 0.1.25 and 0.2.26. This replaces what §11.188 and §11.201
      say of the same. *InconsisTable's house decisions #174, #180.*
+216. **The encounter budget in the ledger ruleset too** (Threat Assessment p.8, §11.82): the same lines as the by-hand
+     one, with the FORTIFIED switch. It validates only on an InconsisTable that leaves the ledger's Agent out of what a
+     pack entry is spawned as. In both rulesets the budget and Scaling Threats (§11.106) count the Agents whose players
+     hold a member's seat, or the whole roster while nobody does, which is a table where every phone joined by a guest
+     QR. Rulesets 0.1.26 and 0.2.27. *InconsisTable's house decisions #92, #193.*
 
 ---
 

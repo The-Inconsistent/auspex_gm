@@ -972,10 +972,13 @@ const profileEffects = (mods: (typeof THREAT_PROFILES)[number]["mods"]) => [
   ...(mods.resilience ? [{ path: "stat.resilience", mode: "add", value: String(mods.resilience) }] : []),
   ...(mods.resolve ? [{ path: "stat.resolve", mode: "add", value: String(mods.resolve) }] : []),
 ];
+// The Agents scaling and the budget count: those a member's seat holds, or the whole roster while nobody holds one, as a
+// table of guest phones has it (agentCount, encounter.actions.ts; InconsisTable's house decision #193).
+const AGENTS = "(party.seated > 0 ? party.seated : party.characters)";
 // Scaling Threats (p.326, scaleBy): an Elite takes the Tier in Wounds and Shock, an Adversary or a Monstrous Creature
 // the Agents seated plus the Tier, a Troop or a Mob nothing (a Mob's members have 1 Wound each, p.325, §11.107); a Shock
 // printed "–" stays "–". Fixed at spawn on the class of the campaign's Tier.
-const SCALE_BY = `${CLASS} == "elite" ? campaign.tier : (${CLASS} == "troop" ? 0 : party.seated + campaign.tier)`;
+const SCALE_BY = `${CLASS} == "elite" ? campaign.tier : (${CLASS} == "troop" ? 0 : ${AGENTS} + campaign.tier)`;
 // Building Encounters (Threat Assessment p.8, encounterBudget, rules-flow §11.82): two Troops per Agent, half of them in
 // Mobs, one Elite or Adversary, at most 10 enemies tracked (a Mob is one); a fortified position doubles each.
 const TROOP = `${CLASS} == "troop"`;
@@ -1003,12 +1006,12 @@ export const SPAWN = {
   budget: {
     cite: "Threat Assessment p.8",
     lines: [
-      { id: "troops", label: "Troops", cost: `${TROOP} ? ctx.count : 0`, budget: "2 * party.seated" },
+      { id: "troops", label: "Troops", cost: `${TROOP} ? ctx.count : 0`, budget: `2 * ${AGENTS}` },
       {
         id: "inMobs",
         label: "Of those, in Mobs",
         cost: `${TROOP} && ctx.mob && ctx.count >= ${MOB_MIN} ? ctx.count : 0`,
-        budget: "party.seated",
+        budget: AGENTS,
       },
       {
         id: "elites",
@@ -1619,6 +1622,8 @@ export const withoutBuildReaders = <R extends object>(r: R) => ({
   strikes: undefined,
   checklist: undefined,
   notices: undefined,
+  // Without the build the Agent would be read as spawned, and the encounter budget reads a Threat's class (§11.216).
+  spawn: undefined,
 });
 
 // What only a saved build can tell (InconsisTable's house decision #168, rules-flow §11.214): who has XP to spend when a
@@ -1709,8 +1714,9 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
     // (the party side, FIGHTS AS, GIVE, an ally's asks and its phone; §11.208, §11.211). 0.1.22: Wounded as the GM's
     // mark, and the call form's DN 3 and no bonus (§11.212). 0.1.24: Perils only on a 1, Glory within the pool, the Tier
     // and Keywords on the sheet (§11.214). 0.1.25: a Monstrous Creature's immunities, the Willpower Test after a hit and
-    // a Troop's note on INCOMING (§11.215).
-    version: "0.1.25",
+    // a Troop's note on INCOMING (§11.215). 0.1.26: scaling and the budget count the whole roster while nobody holds a
+    // seat (§11.216).
+    version: "0.1.26",
     // The language a label falls back to where a viewer's has none (InconsisTable's house decision #211).
     language: "en",
     // InconsisTable's engine reports no core version yet: the range its samples declare (rules-flow §11.186).
@@ -2401,7 +2407,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
       // What spawning cannot say (rules-flow §11.192).
       {
         id: "scaleBySeated",
-        text: "Scaling Threats counts the Agents whose players hold a seat, where this app counted the Agents in the fight.",
+        text: "Scaling Threats counts the Agents whose players hold a seat, or every Agent while nobody does, where this app counted the Agents in the fight.",
         cite: "Core p.326",
       },
       {
@@ -2572,7 +2578,8 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
   const params = buildParams();
   return {
     ...ruleset,
-    version: "0.2.26",
+    // 0.2.27: the encounter budget, as the by-hand ruleset has it (§11.216).
+    version: "0.2.27",
     // Chaos Spawn: the character is lost and the GM takes it over (Core p.286, `pcStatus`). The default ruleset has no
     // such state; the ledger's `build.gone` names this one beside Dead.
     health: {
@@ -2596,19 +2603,8 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
     checklist: CHECKLIST.map((c) => (c.id === "characters" ? { ...c, done: { ...c.done, built: true } } : c)),
     layout: layoutOf({ ledger: true }),
     strikes: strikesOf({ ledger: true }),
-    // ponytail: the budget's cost is compiled over every actor type the creation steps do not build, so the ledger's
-    // Agent (built by `build`, not `creation`) is read as spawned and has no class; the budget comes back once the
-    // platform leaves `build.actor` out of it.
-    spawn: { options: SPAWN.options, adjust: SPAWN.adjust },
     notices: [...ruleset.notices, ...LEDGER_NOTICES],
-    decisions: [
-      ...ruleset.decisions.filter((d) => d.id !== "unspentXpUntold" && d.id !== "groupAscendUntold"),
-      {
-        id: "budgetByHand",
-        text: "The encounter budget is the GM's in this ruleset: two Troops per Agent, half in Mobs, one Elite or Adversary, at most 10 enemies, doubled in a fortified position.",
-        cite: "Threat Assessment p.8",
-      },
-    ],
+    decisions: ruleset.decisions.filter((d) => d.id !== "unspentXpUntold" && d.id !== "groupAscendUntold"),
     tests: { ...ruleset.tests, requisition: requisition() },
     // GIVE reads the codex item's catalogue entry; an item with none is given as gear by its name (p.205, §11.112).
     items: { kinds: ITEM_KINDS, give: { ref: "wargear", loose: "gear" }, acquire: ACQUIRE },
