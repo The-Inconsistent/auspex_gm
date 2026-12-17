@@ -37,6 +37,7 @@ import {
   RARITY_DN,
   MAX_MUTATIONS,
   MOB_MIN,
+  MONSTROUS_IMMUNE,
   THREAT_PROFILES,
   SEVERITIES,
   SKILLS,
@@ -578,6 +579,19 @@ const ENDURING_NOTICES = Array.from({ length: 10 }, (_, i) => ({
   cite: "Core p.294",
 }));
 
+// A hit on a psyker sustaining powers calls for a Willpower Test or every sustained power ends (p.265): DN the Wounds and
+// Shock that hit did, plus the sustaining penalty (sustainHitReminder, psychic.ts; rules-flow §11.182, §11.215).
+const SUSTAIN_HIT = {
+  id: "sustainHit",
+  when: "crossed",
+  entities: ["agent", "threat"],
+  if: "has(sustaining) && count(sustaining) > 0",
+  rises: `${opt("res.wounds")} + ${opt("res.shock")}`,
+  params: { dn: `ctx.rose + ${SUSTAIN}` },
+  text: "{name} was hit while sustaining: Willpower Test DN {dn}, or all sustained powers end",
+  cite: "Core p.265",
+};
+
 // Rank rises by 1 per 40 XP earned, to 3 (Core p.146): one notice per Rank reached, as session.end names it.
 const RANKS = [2, 3] as const;
 // The Corruption levels a gain enters (corruptionLevel, Core p.286): each but Chaos Spawn calls for a Mutation Test at
@@ -958,10 +972,13 @@ const profileEffects = (mods: (typeof THREAT_PROFILES)[number]["mods"]) => [
   ...(mods.resilience ? [{ path: "stat.resilience", mode: "add", value: String(mods.resilience) }] : []),
   ...(mods.resolve ? [{ path: "stat.resolve", mode: "add", value: String(mods.resolve) }] : []),
 ];
+// The Agents scaling and the budget count: those a member's seat holds, or the whole roster while nobody holds one, as a
+// table of guest phones has it (agentCount, encounter.actions.ts; InconsisTable's house decision #193).
+const AGENTS = "(party.seated > 0 ? party.seated : party.characters)";
 // Scaling Threats (p.326, scaleBy): an Elite takes the Tier in Wounds and Shock, an Adversary or a Monstrous Creature
 // the Agents seated plus the Tier, a Troop or a Mob nothing (a Mob's members have 1 Wound each, p.325, §11.107); a Shock
 // printed "–" stays "–". Fixed at spawn on the class of the campaign's Tier.
-const SCALE_BY = `${CLASS} == "elite" ? campaign.tier : (${CLASS} == "troop" ? 0 : party.seated + campaign.tier)`;
+const SCALE_BY = `${CLASS} == "elite" ? campaign.tier : (${CLASS} == "troop" ? 0 : ${AGENTS} + campaign.tier)`;
 // Building Encounters (Threat Assessment p.8, encounterBudget, rules-flow §11.82): two Troops per Agent, half of them in
 // Mobs, one Elite or Adversary, at most 10 enemies tracked (a Mob is one); a fortified position doubles each.
 const TROOP = `${CLASS} == "troop"`;
@@ -989,12 +1006,12 @@ export const SPAWN = {
   budget: {
     cite: "Threat Assessment p.8",
     lines: [
-      { id: "troops", label: "Troops", cost: `${TROOP} ? ctx.count : 0`, budget: "2 * party.seated" },
+      { id: "troops", label: "Troops", cost: `${TROOP} ? ctx.count : 0`, budget: `2 * ${AGENTS}` },
       {
         id: "inMobs",
         label: "Of those, in Mobs",
         cost: `${TROOP} && ctx.mob && ctx.count >= ${MOB_MIN} ? ctx.count : 0`,
-        budget: "party.seated",
+        budget: AGENTS,
       },
       {
         id: "elites",
@@ -1162,8 +1179,8 @@ function layoutOf({ ledger }: { ledger: boolean }) {
 // The phone's fight panels (InconsisTable's house decision #114), Auspex's phone Fight tab in the ruleset's own words:
 // INCOMING on a foe's Turn (incoming.tsx, rules-flow §11.175), YOU'RE HIT when Wounds rise (hit-sheet.tsx, §11.172),
 // AMBUSHED (ambushed.tsx, §11.177), DYING (dying.tsx) and the combat options on the Agent's Turn (combat-options.tsx).
-// Each reads only what a player reads of their own Agent. An attacker's class (a Troop lands no Critical Hit, p.323) is
-// the GM's to say: a panel reads no foe. Exhausted is read from Shock alone: a panel reads no Condition (§11.201).
+// Each reads only what a player reads of their own Agent, and INCOMING the acting Threat's class when the GM shows it in
+// full (InconsisTable's house decision #180): a phone is sent no class for one shown by its bars or hidden. Exhausted is read from Shock alone: a panel reads no Condition (§11.201).
 const EXHAUSTED = "res.shock > derived.maxShock";
 const PANELS = [
   {
@@ -1189,6 +1206,7 @@ const PANELS = [
     label: "Incoming",
     cite: "Core pp.182-183, p.192",
     entities: ["agent"],
+    foe: "threat",
     when: "ctx.fight.foeActing",
     lines: [
       { text: "It needs Icons up to your Defence to hit you, before the cover the GM calls", cite: "Core p.182" },
@@ -1199,6 +1217,11 @@ const PANELS = [
         cite: "Core p.196",
       },
       { text: "You're Exhausted: you can't roll Determination", when: EXHAUSTED, cite: "Core p.199" },
+      {
+        text: "It's a Troop: it can't land a Critical Hit on you",
+        when: 'at(ctx.foe.class, campaign.tier) == "troop"',
+        cite: "Core p.323",
+      },
       {
         text: "You hold your action: to cut into this Turn, say so for an opposed Initiative Test",
         when: "ctx.fight.held",
@@ -1599,6 +1622,8 @@ export const withoutBuildReaders = <R extends object>(r: R) => ({
   strikes: undefined,
   checklist: undefined,
   notices: undefined,
+  // Without the build the Agent would be read as spawned, and the encounter budget reads a Threat's class (§11.216).
+  spawn: undefined,
 });
 
 // What only a saved build can tell (InconsisTable's house decision #168, rules-flow §11.214): who has XP to spend when a
@@ -1688,8 +1713,10 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
     // 0.1.20: Corruption and Wealth on the strip, as PARTY's card shows them (§11.207). 0.1.21: allies and followers
     // (the party side, FIGHTS AS, GIVE, an ally's asks and its phone; §11.208, §11.211). 0.1.22: Wounded as the GM's
     // mark, and the call form's DN 3 and no bonus (§11.212). 0.1.24: Perils only on a 1, Glory within the pool, the Tier
-    // and Keywords on the sheet (§11.214).
-    version: "0.1.24",
+    // and Keywords on the sheet (§11.214). 0.1.25: a Monstrous Creature's immunities, the Willpower Test after a hit and
+    // a Troop's note on INCOMING (§11.215). 0.1.26: scaling and the budget count the whole roster while nobody holds a
+    // seat (§11.216).
+    version: "0.1.26",
     // The language a label falls back to where a viewer's has none (InconsisTable's house decision #211).
     language: "en",
     // InconsisTable's engine reports no core version yet: the range its samples declare (rules-flow §11.186).
@@ -2108,6 +2135,10 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
         ? { duration: "ownTurnEnd", from: "nextOwnTurn" }
         : { duration: "manual" }),
       ...(RATED.has(name) && { stacking: "stack" }),
+      // A Monstrous Creature never takes it (p.323); the platform refuses it, and a table's line leaves it out.
+      ...((MONSTROUS_IMMUNE as readonly string[]).includes(name) && {
+        immune: { if: `${CLASS} == "monstrous"`, entities: ["threat"] },
+      }),
       ...CONDITION_LINES[name],
       ...party,
     })),
@@ -2333,11 +2364,6 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
         cite: "Core p.205, p.229",
       },
       {
-        id: "monstrousImmuneByHand",
-        text: "Monstrous Creatures are immune to Fear, Pinned and Staggered: the GM leaves those off them.",
-        cite: "Core p.323",
-      },
-      {
         id: "enduringLifeOnGain",
         text: "Gaining Enduring Life with Traumatic Injuries already taken tells a 1d6 Corruption roll for each: the GM ignores those.",
         cite: "Core p.294",
@@ -2369,8 +2395,8 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
         cite: "Core pp.288-295",
       },
       {
-        id: "sustainHitByHand",
-        text: "After a sustaining psyker takes damage, the Willpower Test (DN the Wounds and Shock taken plus 2 per power) is the GM's to call: a reminder has no moment after a hit.",
+        id: "sustainHitAnyRise",
+        text: "The Willpower Test line follows any rise in a sustaining psyker's Wounds and Shock: the GM ignores it for Perils of the Warp and the psyker's own costs, and calls the Test for a Dying psyker, whose hits are Injuries, or a Mob, whose hits are members.",
         cite: "Core p.265",
       },
       {
@@ -2381,7 +2407,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
       // What spawning cannot say (rules-flow §11.192).
       {
         id: "scaleBySeated",
-        text: "Scaling Threats counts the Agents whose players hold a seat, where this app counted the Agents in the fight.",
+        text: "Scaling Threats counts the Agents whose players hold a seat, or every Agent while nobody does, where this app counted the Agents in the fight.",
         cite: "Core p.326",
       },
       {
@@ -2487,6 +2513,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
         cite: l.chaosSpawn ? "Core p.286" : "Core pp.286-287",
       })),
       ...ENDURING_NOTICES,
+      SUSTAIN_HIT,
     ],
     // Until the creation catalogue and the XP ledger are ported, a character is copied in from a finished sheet:
     // free input, nothing priced, each value checked only against its field's own range. Only the Attributes are
@@ -2551,7 +2578,8 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
   const params = buildParams();
   return {
     ...ruleset,
-    version: "0.2.25",
+    // 0.2.27: the encounter budget, as the by-hand ruleset has it (§11.216).
+    version: "0.2.27",
     // Chaos Spawn: the character is lost and the GM takes it over (Core p.286, `pcStatus`). The default ruleset has no
     // such state; the ledger's `build.gone` names this one beside Dead.
     health: {
@@ -2575,19 +2603,8 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
     checklist: CHECKLIST.map((c) => (c.id === "characters" ? { ...c, done: { ...c.done, built: true } } : c)),
     layout: layoutOf({ ledger: true }),
     strikes: strikesOf({ ledger: true }),
-    // ponytail: the budget's cost is compiled over every actor type the creation steps do not build, so the ledger's
-    // Agent (built by `build`, not `creation`) is read as spawned and has no class; the budget comes back once the
-    // platform leaves `build.actor` out of it.
-    spawn: { options: SPAWN.options, adjust: SPAWN.adjust },
     notices: [...ruleset.notices, ...LEDGER_NOTICES],
-    decisions: [
-      ...ruleset.decisions.filter((d) => d.id !== "unspentXpUntold" && d.id !== "groupAscendUntold"),
-      {
-        id: "budgetByHand",
-        text: "The encounter budget is the GM's in this ruleset: two Troops per Agent, half in Mobs, one Elite or Adversary, at most 10 enemies, doubled in a fortified position.",
-        cite: "Threat Assessment p.8",
-      },
-    ],
+    decisions: ruleset.decisions.filter((d) => d.id !== "unspentXpUntold" && d.id !== "groupAscendUntold"),
     tests: { ...ruleset.tests, requisition: requisition() },
     // GIVE reads the codex item's catalogue entry; an item with none is given as gear by its name (p.205, §11.112).
     items: { kinds: ITEM_KINDS, give: { ref: "wargear", loose: "gear" }, acquire: ACQUIRE },

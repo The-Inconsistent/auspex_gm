@@ -9,6 +9,8 @@ import {
   mutationDns,
   rankOf,
   SKILLS,
+  sustainEntry,
+  sustainHitReminder,
   TEST_KINDS,
 } from "@wg/shared";
 import { loadEngine } from "./engine.ts";
@@ -145,6 +147,38 @@ test("the ledger tells who has XP to spend and that the group may Ascend, as Aus
   assert.equal(ready({ xp: 0, corruption: CHAOS_SPAWN_AT }), true);
   assert.equal(ready({ xp: 0, annihilated: true }), true);
   assert.ok(!ledger.decisions.some((d) => d.id === "unspentXpUntold" || d.id === "groupAscendUntold"));
+});
+
+test("a hit on a sustaining psyker tells the Willpower Test's DN, as sustainHitReminder does", { skip }, () => {
+  const rule = notices.find((n) => n.id === "sustainHit") as unknown as {
+    if: string;
+    rises: string;
+    params: { dn: string };
+  };
+  const read = (expr: string, scope: Record<string, unknown>) =>
+    engine!.evaluate({ node: engine!.parseExpr(expr), scope: scope as never });
+  for (const powers of [0, 1, 2, 3])
+    for (const [wounds, shock] of [
+      [0, 0],
+      [2, 0],
+      [0, 3],
+      [2, 1],
+    ] as const) {
+      const names = ["Smite", "Levitate", "Compel"].slice(0, powers);
+      const at = (w: number, s: number) =>
+        engine!.actorScope({
+          fields: { sustaining: names },
+          resources: { wounds: w, shock: s },
+          derived: { sustainDn: 2 * powers },
+        });
+      const rose = Number(read(rule.rises, at(1 + wounds, 1 + shock))) - Number(read(rule.rises, at(1, 1)));
+      const told = rose > 0 && read(rule.if, at(1 + wounds, 1 + shock)) === true;
+      const want = sustainHitReminder({ name: "X", conditions: names.map(sustainEntry), wounds, shock });
+      assert.equal(told, want !== null, `${powers} powers, ${wounds} Wounds, ${shock} Shock`);
+      if (told) assert.ok(want!.includes(`DN ${read(rule.params.dn, { ...at(1, 1), ctx: { rose } })},`), want!);
+    }
+  // A Threat printed with no Shock has no such track to read (p.324).
+  assert.equal(read(rule.rises, engine!.actorScope({ fields: {}, resources: { wounds: 2 } })), 2);
 });
 
 test("every notice fits the platform's caps and cites its page", () => {
