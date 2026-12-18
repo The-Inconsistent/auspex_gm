@@ -2675,8 +2675,15 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
   return {
     ...ruleset,
     // 0.2.27: the encounter budget, as the by-hand ruleset has it (§11.216). 0.2.28: the Threat's parts and lines, as
-    // the by-hand ruleset's 0.1.27 (§11.217). 0.2.29: as its 0.1.28 (§11.218).
-    version: "0.2.29",
+    // the by-hand ruleset's 0.1.27 (§11.217). 0.2.29: as its 0.1.28 (§11.218). 0.2.30: a room's custom starting XP
+    // (§11.219).
+    version: "0.2.30",
+    // A custom starting XP the GM gives every new character, a total in place of Tier × 100 ("75, or even 50 XP",
+    // Core p.20). 0 is none: a room's field cannot be cleared (InconsisTable's house decision #244, rules-flow §11.219).
+    campaignFields: {
+      ...ruleset.campaignFields,
+      startingXp: { type: "int", label: "Starting XP (0: by Tier)", min: 0, max: 1000, default: 0, cite: "Core p.20" },
+    },
     // Chaos Spawn: the character is lost and the GM takes it over (Core p.286, `pcStatus`). The default ruleset has no
     // such state; the ledger's `build.gone` names this one beside Dead.
     health: {
@@ -2754,6 +2761,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
         corruption: "corruption",
       },
       tier: "tier",
+      budget: "startingXp",
       xp: "xp",
       cite: params.startingXp.cite,
       // After the character is made. The group Ascends once every character it still counts has earned this much XP
