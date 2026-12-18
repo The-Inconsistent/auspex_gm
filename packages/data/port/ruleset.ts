@@ -1011,6 +1011,15 @@ export const SPAWN = {
       add: { "stat.wounds": SCALE_BY, "stat.shock": SCALE_BY },
       cite: "Core p.326",
     },
+    // An NPC from an Archetype has an Agent's Wounds and Shock, which grow with the Tier (rules-flow §11.209, §11.218).
+    {
+      entities: ["threat"],
+      add: {
+        "stat.wounds": `${opt("stat.tierWounds")} * campaign.tier`,
+        "stat.shock": `${opt("stat.tierShock")} * campaign.tier`,
+      },
+      cite: "Core p.36",
+    },
   ],
   budget: {
     cite: "Threat Assessment p.8",
@@ -1785,8 +1794,8 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
     // and Keywords on the sheet (§11.214). 0.1.25: a Monstrous Creature's immunities, the Willpower Test after a hit and
     // a Troop's note on INCOMING (§11.215). 0.1.26: scaling and the budget count the whole roster while nobody holds a
     // seat (§11.216). 0.1.27: a Threat's weapons are its own parts, and its abilities, bonuses and options lines of a
-    // name and the GM's own text (§11.217).
-    version: "0.1.27",
+    // name and the GM's own text (§11.217). 0.1.28: what each Tier adds to an NPC from an Archetype (§11.218).
+    version: "0.1.28",
     // The language a label falls back to where a viewer's has none (InconsisTable's house decision #211).
     language: "en",
     // InconsisTable's engine reports no core version yet: the range its samples declare (rules-flow §11.186).
@@ -1916,6 +1925,9 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
           "stat.wounds": { type: "int", label: "Max Wounds", min: 1, cite: statCite("Wounds") },
           // Left unset for a Threat printed with "–": it never takes Shock (p.324).
           "stat.shock": { type: "int", label: "Max Shock", min: 1, cite: statCite("Shock") },
+          // What each Tier of the campaign adds to the two above when it is placed: an NPC from an Archetype (§11.218).
+          "stat.tierWounds": { type: "int", label: "Wounds from each Tier", min: 1, cite: "Core p.36" },
+          "stat.tierShock": { type: "int", label: "Shock from each Tier", min: 1, cite: "Core p.36" },
           "stat.speed": { type: "int", label: "Speed", min: 0, cite: statCite("Speed") },
           "stat.conviction": { type: "int", label: "Conviction", min: 0, cite: statCite("Conviction") },
           "stat.resolve": { type: "int", label: "Resolve", min: 0, cite: statCite("Resolve") },
@@ -2663,8 +2675,8 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
   return {
     ...ruleset,
     // 0.2.27: the encounter budget, as the by-hand ruleset has it (§11.216). 0.2.28: the Threat's parts and lines, as
-    // the by-hand ruleset's 0.1.27 (§11.217).
-    version: "0.2.28",
+    // the by-hand ruleset's 0.1.27 (§11.217). 0.2.29: as its 0.1.28 (§11.218).
+    version: "0.2.29",
     // Chaos Spawn: the character is lost and the GM takes it over (Core p.286, `pcStatus`). The default ruleset has no
     // such state; the ledger's `build.gone` names this one beside Dead.
     health: {

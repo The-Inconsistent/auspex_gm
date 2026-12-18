@@ -18,6 +18,7 @@ import {
   TEST_WHO_LABEL,
   fromPreset,
   npcFromPreset,
+  npcThreatId,
   onEntryIds,
   threatCite,
   type BeatTest,
@@ -29,7 +30,7 @@ import { remapApproval, type Reworded } from "./build-catalogue.ts";
 import { CATALOGUE_PACKS } from "./creation-packs.ts";
 import { buildCodexPack, CODEX_PACK, quickKey, SUMMARY_MAX, testOf } from "./codex-packs.ts";
 import { heldKeyOf, MUTATION_PACK } from "./mutations.ts";
-import { buildCustomThreatPack, buildPack } from "./pack.ts";
+import { ARCHETYPE_PACK, buildArchetypePack, buildCustomThreatPack, buildPack } from "./pack.ts";
 import { buildRuleset, CODEX, COUNTED_KINDS, idOf, itemKindOf, RATED } from "./ruleset.ts";
 import { buildWorld, HANDOUT_DEFAULT_HEADER, HANDOUT_LAYOUT } from "./world.ts";
 
@@ -404,10 +405,13 @@ export function buildRoomDocument(
   const custom = c.customThreats.length ? buildCustomThreatPack(exported).pack : null;
   const threatKeys = new Set(threatPack.entries.filter((e) => e.type === "threat").map((e) => e.key));
   const customKeys = new Set(custom?.entries.filter((e) => e.type === "threat").map((e) => e.key));
+  const archetypeKeys = new Set(buildArchetypePack().pack.entries.map((e) => e.key));
   const packOf = (threatId: string) =>
     threatId.startsWith("custom-")
       ? { slug: custom?.id, held: customKeys.has(threatId) }
-      : { slug: threatPack.id, held: threatKeys.has(threatId) };
+      : archetypeKeys.has(threatId)
+        ? { slug: ARCHETYPE_PACK.slug, held: true }
+        : { slug: threatPack.id, held: threatKeys.has(threatId) };
   const world = buildWorld();
 
   const images: RoomDocument["images"] = [];
@@ -711,24 +715,18 @@ export function buildRoomDocument(
     if (n.fightsAs !== "threat") fields.fightsAs = n.fightsAs;
     if (n.role) fields.role = plain(`${p}.role`, n.role, CODEX.kinds.npc.fields.role.maxLength);
     const src = n.statSource;
-    if (src.kind === "bestiary" && packOf(src.threatId).held) fields.stats = src.threatId;
+    const threatId = npcThreatId(src); // a Threat's, or the Archetype's own (§11.209, §11.218)
+    if (threatId !== null && packOf(threatId).held) fields.stats = threatId;
     // A Quick NPC (p.326): its Tier's row of the codex pack, and the specialty as two fields (§11.87, §11.197).
     else if (src.kind === "quick") {
       fields.quick = quickKey(src.tier);
       if (src.specialty)
         Object.assign(fields, { specialty: idOf(src.specialty.skill), specialtyDice: src.specialty.dice });
-    } else if (src.kind === "bestiary")
+    } else if (threatId !== null)
       lines.push({
         path: `${p}.statSource`,
         reason: "a stat block no pack holds",
-        line: `Stat block: ${src.threatId}`,
-      });
-    // An Archetype's build (§11.209) is worked out by this app's server; the platform keeps it as a note.
-    else if (src.kind === "archetype")
-      lines.push({
-        path: `${p}.statSource`,
-        reason: "a stat block built from an Archetype",
-        line: `Stat block: the ${src.archetypeId} Archetype's suggested build (Core p.326)`,
+        line: `Stat block: ${threatId}`,
       });
     const faction = ref(`${p}.factionId`, n.factionId, factions);
     if (faction) fields.faction = faction;
@@ -1079,6 +1077,7 @@ export function buildRoomDocument(
         // The homebrew books are their own pack (#325, rules-flow §11.198): a campaign allowing them expects it.
         ...(campaign.homebrew ? [CATALOGUE_PACKS.homebrew] : []),
         { slug: threatPack.id, version: threatPack.version },
+        ARCHETYPE_PACK,
         MUTATION_PACK,
         CODEX_PACK,
         ...(custom ? [{ slug: custom.id, version: custom.version }] : []),

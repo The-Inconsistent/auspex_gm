@@ -9,10 +9,13 @@
 // comes back in `leftOut`, with its Threat id and why. A GM's own Threat (`buildCustomThreatPack`) also carries the
 // GM's own text, never the book's (own-text.ts, rules-flow §11.217).
 //
+// `buildArchetypePack` is a Threat per Archetype, from its suggested build (Core p.326; rules-flow §11.209, §11.218).
 // `buildCustomThreatPack` turns a campaign export's own Threats into a pack of the same shape (`--custom-threats`).
 import {
+  archetypeThreat,
   isMeleeProfile,
   SKILLS,
+  sourceCite,
   threatCite,
   threatClassAt,
   type CampaignExport,
@@ -20,7 +23,7 @@ import {
   type Threat,
   type Weapon,
 } from "@wg/shared";
-import { threats } from "../index.ts";
+import { creationCatalogue, threats, wargearList } from "../index.ts";
 import { TRAIT_TEXT_MAX } from "./creation-packs.ts";
 import { ownPart } from "./own-text.ts";
 import { idOf, THREAT_CLASSES } from "./ruleset.ts";
@@ -281,6 +284,50 @@ export function buildPack(): { pack: Pack; leftOut: LeftOut[]; normalised: Recor
     entries,
   };
   return { pack, leftOut, normalised };
+}
+
+export const ARCHETYPE_PACK = {
+  slug: "wrath-and-glory-archetype-npcs",
+  name: "Wrath & Glory NPCs from Archetypes",
+  version: "0.1.0",
+} as const;
+
+/**
+ * An NPC from every Archetype (Core p.326), as `threatFromArchetype` builds it here: its numbers before any Tier, and
+ * what a Tier adds apart (`stat.tierWounds`, `stat.tierShock`), which the ruleset adds when it is placed (rules-flow §11.218). Abilities and
+ * Talents come by name; its Powers, its Wargear and what is left to the GM are lists of names and this repo's own words.
+ * "(Archetype)" tells it from the book Threat of the same name, and finds them all in a search.
+ */
+export function buildArchetypePack(): { pack: Pack; leftOut: LeftOut[]; normalised: Record<string, number> } {
+  const leftOut: LeftOut[] = [];
+  const normalised: Record<string, number> = {};
+  const c = creationCatalogue();
+  const catalogue = { species: c.species, talents: c.talents, powers: c.powers, wargear: wargearList() };
+  const entries = c.archetypes.flatMap((a) => {
+    const none = archetypeThreat(a, 0, catalogue);
+    const one = archetypeThreat(a, 1, catalogue);
+    const cite = sourceCite(a);
+    const [npc, ...weapons] = threatEntries(none, cite, leftOut, normalised);
+    const body = npc!.body;
+    const wounds = one.wounds - none.wounds;
+    const shock = (one.shock ?? 0) - (none.shock ?? 0);
+    if (wounds > 0) body["stat.tierWounds"] = wounds;
+    if (shock > 0) body["stat.tierShock"] = shock;
+    const names = new Map(
+      none.bonuses.filter((b) => b.name === "Psychic Powers" || b.name === "Wargear").map((b) => [b.name, b.text]),
+    );
+    // The note's parts after "From the … Archetype (…), Tier 0": no build printed, and the choices left open.
+    const left = (none.note ?? "").split("; ").slice(1);
+    const tier = `Max Wounds count ${wounds}${shock > 0 ? ` and Max Shock ${shock}` : ""} for each Tier of the campaign; the editor shows that part apart`;
+    body.bonuses = [
+      ...(body.bonuses as string[]).map((name) => (names.has(name) ? `${name}\n${names.get(name)}` : name)),
+      `Built from the Archetype\n${[tier, ...left].join("; ")}.`,
+    ];
+    return [{ ...npc!, name: `${a.name} (Archetype)` }, ...weapons];
+  });
+  const { slug, name, version } = ARCHETYPE_PACK;
+  const ruleset = { id: "wrath-and-glory", range: "^0.1.28 || ^0.2.29" }; // the versions with those fields
+  return { pack: { id: slug, name, version, ruleset, license: "private", entries }, leftOut, normalised };
 }
 
 // A pack id is kebab-case, at most 64 characters (InconsisTable's RulesetId).

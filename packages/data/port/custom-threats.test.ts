@@ -162,7 +162,7 @@ test("both rulesets carry the parts and lines options, and the custom pack valid
     const result = engine!.validatePack({ input: pack, ruleset: compiled.compiled.ruleset });
     if (!result.ok) assert.fail(result.problems.map((p) => `${p.path}: ${p.message}`).join("\n"));
   }
-  assert.deepEqual([rulesets[0]!.version, rulesets[1]!.version], ["0.1.27", "0.2.28"]);
+  assert.deepEqual([rulesets[0]!.version, rulesets[1]!.version], ["0.1.28", "0.2.29"]);
   assert.equal(buildPack().pack.own, undefined);
 });
 

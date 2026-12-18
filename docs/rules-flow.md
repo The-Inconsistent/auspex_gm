@@ -1608,6 +1608,19 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      ability's text under its name. A phone has it for a Threat the GM shows in full, as this app's does (§11.56).
      Faction, Size, class and what Determination costs read in words. Rulesets 0.1.27 and 0.2.28. *InconsisTable's house
      decisions #241, #242.*
+218. **InconsisTable: an NPC from an Archetype is a creature of its own pack.** §11.209 works the block out on this app's
+     server; the port works out all of them once, as `threat` entries of `wrath-and-glory-archetype-npcs`
+     (`--archetypes`), through the same `threatFromArchetype`. So each is picked, fielded, named as an NPC's stat block
+     and copied in the creature editor as any Threat is. Of its numbers only two follow the Tier: Max Wounds (2 × Tier,
+     Core p.36) and, for all but one, Max Shock (+ Tier). The entry holds them before any Tier, with what each Tier adds
+     in `stat.tierWounds` and `stat.tierShock`; the ruleset adds that part when the creature is placed, at the campaign's
+     Tier then, and a creature already in a fight keeps what it has. A copy keeps both fields, so it follows the Tier
+     too (this app's FROM AN ARCHETYPE fixes the numbers at the Tier it was made). The name ends in "(Archetype)", since
+     58 of them share a book Threat's name. Abilities and Talents are names only (§11.80); the Wargear and Powers are
+     lists of names, and one line says what is left to the GM: the open Wargear choices, and the prerequisites used where
+     the book prints no suggested build. The homebrew books' Archetypes are in the same pack, as their Threats are, with
+     their cite. A campaign's NPC whose source is an Archetype names it in the room document, no longer a note.
+     Rulesets 0.1.28 and 0.2.29. *The owner, 2026-12-17; InconsisTable's house decision #243.*
 
 ---
 
