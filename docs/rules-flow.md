@@ -1621,6 +1621,14 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      the book prints no suggested build. The homebrew books' Archetypes are in the same pack, as their Threats are, with
      their cite. A campaign's NPC whose source is an Archetype names it in the room document, no longer a note.
      Rulesets 0.1.28 and 0.2.29. *The owner, 2026-12-17; InconsisTable's house decision #243.*
+219. **InconsisTable: a custom starting XP, for the room and for one character** (Core p.20: "75, or even 50 XP"; this
+     app's custom budget, `build.budget`, which no control set). The ledger ruleset declares a campaign field, Starting
+     XP, which `build.budget` names: a total that replaces Tier × 100 for every character made after it is set, the
+     Advanced bonus still added (§11.127). 0 is none, since a room's field cannot be cleared. The server writes the
+     room's number into a character's build at its first save, so a later change leaves made characters alone; the GM
+     may set another number for one character in the builder's GM part, and only the GM side may set or change it. The
+     number does not grow when the group Ascends: the book's custom numbers are totals. Ruleset 0.2.30. *The owner,
+     2026-12-18; InconsisTable's house decision #244.*
 
 ---
 
