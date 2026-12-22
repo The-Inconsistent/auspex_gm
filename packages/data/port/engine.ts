@@ -31,7 +31,7 @@ export interface Engine {
   deriveValues(a: {
     compiled: Compiled;
     entity: string;
-    values: { fields: Scope; resources?: Scope; campaign?: Scope };
+    values: { fields: Scope; options?: string[]; resources?: Scope; campaign?: Scope };
   }): Record<string, number>;
   campaignValues(a: { compiled: Compiled; stored: Record<string, unknown> }): Scope;
   actorScope(a: {
@@ -123,6 +123,13 @@ const servedEntry = resolve(root, "apps/api-go/vectors/reference/view.owner.ts")
 export const loadServedCheck = async (): Promise<((ruleset: unknown) => Problem[]) | null> =>
   existsSync(servedEntry)
     ? ((await import(servedEntry)) as { ownerStrikeProblems: (r: unknown) => Problem[] }).ownerStrikeProblems
+    : null;
+
+/** A player seat's copy of a ruleset (the reference seat view). Null when InconsisTable is not checked out here. */
+const seatEntry = resolve(root, "apps/api-go/vectors/reference/view.seat.ts");
+export const loadSeatManifest = async (): Promise<((a: { ruleset: unknown; ctx: unknown }) => unknown) | null> =>
+  existsSync(seatEntry)
+    ? ((await import(seatEntry)) as { seatManifest: (a: { ruleset: unknown; ctx: unknown }) => unknown }).seatManifest
     : null;
 
 // A checkout made before the ledger builder's `build` block and pack `record`s strips both unread (its schemas are not

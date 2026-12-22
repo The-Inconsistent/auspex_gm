@@ -1629,6 +1629,15 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      may set another number for one character in the builder's GM part, and only the GM side may set or change it. The
      number does not grow when the group Ascends: the book's custom numbers are totals. Ruleset 0.2.30. *The owner,
      2026-12-18; InconsisTable's house decision #244.*
+220. **InconsisTable: a Threat's profiled numbers are the party's, and an ally's attack guide is back** (Threat
+     Profiles, VoA p.126). Auspex's FULL sends the whole printed block with the profiles applied (§11.56, §11.208,
+     §11.211), so every spawn option is `party` and so is every field of a Threat's stat block, the seven a profile
+     changes included. A phone is sent the stored field, not what an option did to it, so Strength, Intellect,
+     Willpower, Resolve, Weapon Skill and Ballistic Skill are also derived values, which the sheet and the Threat's
+     attack read; a Skill the block does not print is its Default pool (p.323), and a "–" Attribute or Resolve shows as
+     0. The ally's Turn on the phone has its attack guide again, and INCOMING states its Resilience. It needs
+     InconsisTable with its house decision #245, and that platform must be live before these rulesets (0.1.29 and
+     0.2.31) are imported: an older compiler refuses them. *The owner, 2026-12-22; InconsisTable's house decision #245.*
 
 ---
 
