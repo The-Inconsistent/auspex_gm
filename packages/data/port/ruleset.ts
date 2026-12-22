@@ -77,17 +77,6 @@ const attrBonus = (a: Attribute) => `${idOf(ATTRIBUTE_NAMES[a])}Bonus`;
 const attrTotal = (a: Attribute) => (a === "S" ? "derived.strengthTotal" : attrPath(a));
 // An unset value reads as 0: a sheet typed by hand rarely fills every Skill and bonus.
 const opt = (path: string) => `(has(${path}) ? ${path} : 0)`;
-// A Threat's printed stat block reaches a phone only for a combatant the GM shows in full, as Auspex's FULL does
-// (toPlayerView, rules-flow §11.56): an ally always is, so the player who runs it reads its numbers (§11.208, §11.211;
-// InconsisTable's house decisions #117, #228). Bars-only and hidden combatants are never sent to a phone. A field a
-// Threat Profile changes stays the GM's: the platform keeps a spawn option's effects GM-only (its house decision #92).
-const shownInFull = <T extends Record<string, object>>(fields: T): T => {
-  const profiled = new Set(SPAWN.options.flatMap((o) => o.effects.map((e) => e.path)));
-  return Object.fromEntries(
-    Object.entries(fields).map(([k, d]) => [k, profiled.has(k) ? d : { visibility: "party", ...d }]),
-  ) as T;
-};
-
 // The additive bonuses of `Mods` (state.ts): the GM types them until entries can carry effects.
 const MODS = {
   maxWounds: "Max Wounds",
@@ -997,11 +986,20 @@ export const SPAWN = {
       id: idOf(p.id),
       label: p.name,
       entities: ["threat"],
+      // Read by the party, as Auspex's FULL sends a block with its profiles applied (rules-flow §11.220).
+      visibility: "party",
       effects: profileEffects(p.mods),
       cite: p.cite,
     })),
     // Only a switch: what it adds is the adjustment below.
-    { id: "scaled", label: "Scaling Threats", entities: ["threat"], effects: [], cite: "Core p.326" },
+    {
+      id: "scaled",
+      label: "Scaling Threats",
+      entities: ["threat"],
+      visibility: "party",
+      effects: [],
+      cite: "Core p.326",
+    },
   ],
   adjust: [
     {
@@ -1062,15 +1060,22 @@ const corruptionPips = () => {
   }
   return steps;
 };
+// A Threat's value as its profiles leave it: a spawn option changes what derived values read, not the stored field a
+// seat is sent (rules-flow §11.220).
+const PROFILED_ATTRS: Attribute[] = ["S", "Int", "Wil"];
+const threatAttr = (a: Attribute) => (PROFILED_ATTRS.includes(a) ? `derived.${idOf(ATTRIBUTE_NAMES[a])}` : attrPath(a));
+const threatSkill = (s: Skill) => (s in PROFILE_SKILL ? `derived.${idOf(s)}` : `skill.${idOf(s)}`);
+// The dice a Threat's attack counts: the Skill, else the block's Default pool (p.323).
+const skillOrDefault = (s: Skill) => `has(skill.${idOf(s)}) ? skill.${idOf(s)} : (${opt("skill.default")})`;
+
 function layoutOf({ ledger }: { ledger: boolean }) {
   const skills = Object.keys(SKILLS) as Skill[];
   return {
     // The tracker row of a Threat: its personal Ruin, spent and gained there (p.325). Its class has no tag: the row draws
     // an enum field as one, and the class is the column of the campaign's Tier (rules-flow §11.193).
     // An ally's rows on the phone of the player who runs it (InconsisTable's house decision #232, rules-flow §11.211):
-    // INCOMING on a foe's Turn, AMBUSHED, and its asks. No attack guide: a player's copy has no Weapon Skill or Ballistic
-    // Skill (shownInFull), so `threatAttack` would count the Default pool; the follower's own stat block (FOLLOWERS)
-    // has them.
+    // INCOMING on a foe's Turn, AMBUSHED, the attack guide (back since InconsisTable's house decision #245, rules-flow
+    // §11.220) and its asks.
     // Its sheet is its printed stat block, in the book's order, with the GM's own text under an ability's name
     // (rules-flow §11.217); its weapons are in the strike guide. A phone has it for a Threat shown in full (§11.56).
     threat: {
@@ -1079,7 +1084,7 @@ function layoutOf({ ledger }: { ledger: boolean }) {
         {
           id: "attributes",
           label: "Attributes",
-          show: [{ widget: "grid", variant: "columns", bind: { ratings: ATTRIBUTES.map(attrPath) } }],
+          show: [{ widget: "grid", variant: "columns", bind: { ratings: ATTRIBUTES.map(threatAttr) } }],
         },
         {
           id: "traits",
@@ -1093,7 +1098,7 @@ function layoutOf({ ledger }: { ledger: boolean }) {
                   "derived.defence",
                   "derived.resilience",
                   "stat.conviction",
-                  "stat.resolve",
+                  "derived.resolve",
                   "stat.personalRuin",
                   "stat.passiveAwareness",
                 ],
@@ -1109,7 +1114,7 @@ function layoutOf({ ledger }: { ledger: boolean }) {
             {
               widget: "grid",
               variant: "pairs",
-              bind: { ratings: [...skills.map((s) => `skill.${idOf(s)}`), "skill.default"] },
+              bind: { ratings: [...skills.map(threatSkill), "skill.default"] },
             },
           ],
         },
@@ -1136,6 +1141,7 @@ function layoutOf({ ledger }: { ledger: boolean }) {
       trackerRow: ["res.personalRuin"],
       phoneTurn: [
         ...PANELS.filter((p) => p.entities.includes("threat")).map((p) => ({ widget: "panel", variant: p.id })),
+        { widget: "strike", variant: "threatAttack" },
         { widget: "spends" },
       ],
     },
@@ -1322,11 +1328,7 @@ const PANELS = [
     when: "ctx.fight.foeActing",
     lines: [
       { text: "It needs Icons up to its Defence to hit, before the cover the GM calls", cite: "Core p.182" },
-      // Its Resilience is the GM's to say: a Threat Profile may change it (shownInFull).
-      {
-        text: "Damage over its Resilience, after AP, is Wounds; equal is 1 Shock: the GM has its Resilience",
-        cite: "Core p.192",
-      },
+      { text: "Damage over its Resilience, after AP, is Wounds; equal is 1 Shock", cite: "Core p.192" },
       {
         text: "If it takes Wounds, you roll its Toughness free: tell the GM the Icons, each turns 1 Wound into Shock",
         cite: "Core p.196",
@@ -1339,6 +1341,7 @@ const PANELS = [
     ],
     figures: [
       { label: "Defence", expr: "derived.defence", cite: "Core p.182" },
+      { label: "Resilience", expr: "derived.resilience", cite: "Core p.192" },
       { label: "Determination dice", expr: opt("attr.t"), cite: "Core p.196" },
     ],
     spends: ["allyDetermination"],
@@ -1444,7 +1447,6 @@ const ATTACK_NOTES = [
 function strikesOf({ ledger }: { ledger: boolean }) {
   // A Threat's attack: Weapon Skill for a swung weapon, else Ballistic Skill, else its Default pool (threatAttackPool,
   // p.323), and a Mob's bonus dice (p.324). Its printed Damage is final.
-  const dice = (skill: string) => `has(${skill}) ? ${skill} : (${opt("skill.default")})`;
   const threat = {
     id: "threatAttack",
     label: "Threat attack",
@@ -1464,7 +1466,7 @@ function strikesOf({ ledger }: { ledger: boolean }) {
     },
     pool: {
       label: "Skill dice",
-      expr: `ctx.means.melee ? (${dice("skill.weaponSkill")}) : (${dice("skill.ballisticSkill")})`,
+      expr: "ctx.means.melee ? derived.weaponSkill : derived.ballisticSkill",
       cite: "Core p.323",
       adds: [{ label: "Mob", by: "derived.mobBonusDice", when: "ctx.attackerMob > 0", cite: "Core p.324" }],
     },
@@ -1794,8 +1796,9 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
     // and Keywords on the sheet (§11.214). 0.1.25: a Monstrous Creature's immunities, the Willpower Test after a hit and
     // a Troop's note on INCOMING (§11.215). 0.1.26: scaling and the budget count the whole roster while nobody holds a
     // seat (§11.216). 0.1.27: a Threat's weapons are its own parts, and its abilities, bonuses and options lines of a
-    // name and the GM's own text (§11.217). 0.1.28: what each Tier adds to an NPC from an Archetype (§11.218).
-    version: "0.1.28",
+    // name and the GM's own text (§11.217). 0.1.28: what each Tier adds to an NPC from an Archetype (§11.218). 0.1.29:
+    // Threat Profiles are the party's, and an ally has its attack guide (§11.220).
+    version: "0.1.29",
     // The language a label falls back to where a viewer's has none (InconsisTable's house decision #211).
     language: "en",
     // InconsisTable's engine reports no core version yet: the range its samples declare (rules-flow §11.186).
@@ -1883,103 +1886,131 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
         id: "threat",
         label: "Threat",
         base: "actor",
-        fields: shownInFull({
-          name: { type: "text", label: "Name", visibility: "public" },
-          faction: {
-            type: "enum",
-            label: "Faction",
-            values: Threat.shape.faction.options.map(idOf),
-            labels: FACTION_WORDS,
-          },
-          size: {
-            type: "enum",
-            label: "Size",
-            values: ThreatSize.options.map(idOf),
-            labels: SIZE_WORDS,
-            cite: statCite("Size"),
-          },
-          // The class printed for each Tier, as the book prints it (p.323); the class in play is the column of the
-          // campaign's Tier.
-          ...Object.fromEntries(
-            [1, 2, 3, 4, 5].map((n) => [
-              `class.t${n}`,
-              {
-                type: "enum",
-                label: `Class at Tier ${n}`,
-                values: Object.values(THREAT_CLASSES),
-                labels: firstCapital(Object.values(THREAT_CLASSES)),
-                cite: statCite("Tier and Threat"),
-              },
-            ]),
-          ),
-          keywords: { type: "list", label: "Keywords", cite: statCite("Keywords") },
-          ...Object.fromEntries(
-            ATTRIBUTES.map((a) => [
-              attrPath(a),
-              { type: "int", label: ATTRIBUTE_NAMES[a], min: 0, cite: statCite(ATTRIBUTE_NAMES[a]) },
-            ]),
-          ),
-          // A printed 0 is real (a Defence of 0 on one block), so no minimum of 1 here.
-          "stat.defence": { type: "int", label: "Defence", min: 0, cite: statCite("Defence") },
-          "stat.resilience": { type: "int", label: "Resilience", min: 1, cite: statCite("Resilience") },
-          "stat.wounds": { type: "int", label: "Max Wounds", min: 1, cite: statCite("Wounds") },
-          // Left unset for a Threat printed with "–": it never takes Shock (p.324).
-          "stat.shock": { type: "int", label: "Max Shock", min: 1, cite: statCite("Shock") },
-          // What each Tier of the campaign adds to the two above when it is placed: an NPC from an Archetype (§11.218).
-          "stat.tierWounds": { type: "int", label: "Wounds from each Tier", min: 1, cite: "Core p.36" },
-          "stat.tierShock": { type: "int", label: "Shock from each Tier", min: 1, cite: "Core p.36" },
-          "stat.speed": { type: "int", label: "Speed", min: 0, cite: statCite("Speed") },
-          "stat.conviction": { type: "int", label: "Conviction", min: 0, cite: statCite("Conviction") },
-          "stat.resolve": { type: "int", label: "Resolve", min: 0, cite: statCite("Resolve") },
-          "stat.personalRuin": { type: "int", label: "Personal Ruin", min: 1, cite: statCite("Personal Ruin") },
-          "stat.passiveAwareness": { type: "int", label: "Passive Awareness", min: 0, cite: "Core p.37" },
-          // The block's short note on its armour (a few words), not rules text.
-          "stat.armourNote": { type: "text", label: "Armour note", maxLength: 120, cite: statCite("Resilience") },
-          // The Skill ratings as dice; `skill.default` is the block's "all other Skills" rating.
-          "skill.default": { type: "int", label: "Other Skills", min: 0, cite: statCite("Skills") },
-          ...Object.fromEntries(
-            skills.map((s) => [`skill.${idOf(s)}`, { type: "int", label: s, min: 0, cite: statCite("Skills") }]),
-          ),
-          // "Spend N Ruin or Glory to roll Nd6" (p.323), when the block prints exactly that.
-          "determination.cost": { type: "int", label: "Determination: cost", min: 1, cite: statCite("Determination") },
-          "determination.pool": { type: "int", label: "Determination: dice", min: 1, cite: statCite("Determination") },
-          "determination.currency": {
-            type: "enum",
-            label: "Determination: paid in",
-            values: ["ruin", "glory"],
-            labels: firstCapital(["ruin", "glory"]),
-            cite: statCite("Determination"),
-          },
-          // The book packs carry names only (the book's text for each stays in the book); a GM's own Threat may carry
-          // the GM's own text after each name, as a line's second line (house decisions #241, #242; rules-flow §11.217).
-          abilities: { type: "list", label: "Abilities", lines: true, cite: statCite("Action") },
-          bonuses: { type: "list", label: "Bonuses", lines: true, cite: statCite("Bonuses") },
-          options: { type: "list", label: "Options", lines: true, cite: "Core p.323" },
-          // The keys of this Threat's weapon entries: from its abilities, and from its options. They are its own parts.
-          weapons: { type: "list", label: "Weapons", parts: "weapon", cite: "Core p.323" },
-          variantWeapons: { type: "list", label: "Option weapons", parts: "weapon", cite: "Core p.323" },
-          // A Mob's own abilities and options, and the keys of their weapons (p.324, #325).
-          mobAbilities: { type: "list", label: "Mob abilities", lines: true, cite: "Core p.324" },
-          mobOptions: { type: "list", label: "Mob options", lines: true, cite: "Core p.324" },
-          mobWeapons: { type: "list", label: "Mob weapons", parts: "weapon", cite: "Core p.324" },
-          sustaining,
-          // A Mob's starting size (combatant.mobStart): two Troops or more (p.324, MOB_MIN); at most the 500 a Mob is
-          // added with (combatant.addThreat, an app limit of this repo, not a rule). Unset for a single Threat.
-          "mob.start": {
-            type: "int",
-            label: "Mob: starting size",
-            min: MOB_MIN,
-            max: 500,
-            ...party,
-            cite: "Core p.324",
-          },
-        }),
+        // A Threat's printed stat block is the party's: it reaches a phone only for a combatant the GM shows in full, as
+        // Auspex's FULL does (rules-flow §11.56, §11.211, §11.220).
+        fields: Object.fromEntries(
+          Object.entries({
+            name: { type: "text", label: "Name", visibility: "public" },
+            faction: {
+              type: "enum",
+              label: "Faction",
+              values: Threat.shape.faction.options.map(idOf),
+              labels: FACTION_WORDS,
+            },
+            size: {
+              type: "enum",
+              label: "Size",
+              values: ThreatSize.options.map(idOf),
+              labels: SIZE_WORDS,
+              cite: statCite("Size"),
+            },
+            // The class printed for each Tier, as the book prints it (p.323); the class in play is the column of the
+            // campaign's Tier.
+            ...Object.fromEntries(
+              [1, 2, 3, 4, 5].map((n) => [
+                `class.t${n}`,
+                {
+                  type: "enum",
+                  label: `Class at Tier ${n}`,
+                  values: Object.values(THREAT_CLASSES),
+                  labels: firstCapital(Object.values(THREAT_CLASSES)),
+                  cite: statCite("Tier and Threat"),
+                },
+              ]),
+            ),
+            keywords: { type: "list", label: "Keywords", cite: statCite("Keywords") },
+            ...Object.fromEntries(
+              ATTRIBUTES.map((a) => [
+                attrPath(a),
+                { type: "int", label: ATTRIBUTE_NAMES[a], min: 0, cite: statCite(ATTRIBUTE_NAMES[a]) },
+              ]),
+            ),
+            // A printed 0 is real (a Defence of 0 on one block), so no minimum of 1 here.
+            "stat.defence": { type: "int", label: "Defence", min: 0, cite: statCite("Defence") },
+            "stat.resilience": { type: "int", label: "Resilience", min: 1, cite: statCite("Resilience") },
+            "stat.wounds": { type: "int", label: "Max Wounds", min: 1, cite: statCite("Wounds") },
+            // Left unset for a Threat printed with "–": it never takes Shock (p.324).
+            "stat.shock": { type: "int", label: "Max Shock", min: 1, cite: statCite("Shock") },
+            // What each Tier of the campaign adds to the two above when it is placed: an NPC from an Archetype (§11.218).
+            "stat.tierWounds": { type: "int", label: "Wounds from each Tier", min: 1, cite: "Core p.36" },
+            "stat.tierShock": { type: "int", label: "Shock from each Tier", min: 1, cite: "Core p.36" },
+            "stat.speed": { type: "int", label: "Speed", min: 0, cite: statCite("Speed") },
+            "stat.conviction": { type: "int", label: "Conviction", min: 0, cite: statCite("Conviction") },
+            "stat.resolve": { type: "int", label: "Resolve", min: 0, cite: statCite("Resolve") },
+            "stat.personalRuin": { type: "int", label: "Personal Ruin", min: 1, cite: statCite("Personal Ruin") },
+            "stat.passiveAwareness": { type: "int", label: "Passive Awareness", min: 0, cite: "Core p.37" },
+            // The block's short note on its armour (a few words), not rules text.
+            "stat.armourNote": { type: "text", label: "Armour note", maxLength: 120, cite: statCite("Resilience") },
+            // The Skill ratings as dice; `skill.default` is the block's "all other Skills" rating.
+            "skill.default": { type: "int", label: "Other Skills", min: 0, cite: statCite("Skills") },
+            ...Object.fromEntries(
+              skills.map((s) => [`skill.${idOf(s)}`, { type: "int", label: s, min: 0, cite: statCite("Skills") }]),
+            ),
+            // "Spend N Ruin or Glory to roll Nd6" (p.323), when the block prints exactly that.
+            "determination.cost": {
+              type: "int",
+              label: "Determination: cost",
+              min: 1,
+              cite: statCite("Determination"),
+            },
+            "determination.pool": {
+              type: "int",
+              label: "Determination: dice",
+              min: 1,
+              cite: statCite("Determination"),
+            },
+            "determination.currency": {
+              type: "enum",
+              label: "Determination: paid in",
+              values: ["ruin", "glory"],
+              labels: firstCapital(["ruin", "glory"]),
+              cite: statCite("Determination"),
+            },
+            // The book packs carry names only (the book's text for each stays in the book); a GM's own Threat may carry
+            // the GM's own text after each name, as a line's second line (house decisions #241, #242; rules-flow §11.217).
+            abilities: { type: "list", label: "Abilities", lines: true, cite: statCite("Action") },
+            bonuses: { type: "list", label: "Bonuses", lines: true, cite: statCite("Bonuses") },
+            options: { type: "list", label: "Options", lines: true, cite: "Core p.323" },
+            // The keys of this Threat's weapon entries: from its abilities, and from its options. They are its own parts.
+            weapons: { type: "list", label: "Weapons", parts: "weapon", cite: "Core p.323" },
+            variantWeapons: { type: "list", label: "Option weapons", parts: "weapon", cite: "Core p.323" },
+            // A Mob's own abilities and options, and the keys of their weapons (p.324, #325).
+            mobAbilities: { type: "list", label: "Mob abilities", lines: true, cite: "Core p.324" },
+            mobOptions: { type: "list", label: "Mob options", lines: true, cite: "Core p.324" },
+            mobWeapons: { type: "list", label: "Mob weapons", parts: "weapon", cite: "Core p.324" },
+            sustaining,
+            // A Mob's starting size (combatant.mobStart): two Troops or more (p.324, MOB_MIN); at most the 500 a Mob is
+            // added with (combatant.addThreat, an app limit of this repo, not a rule). Unset for a single Threat.
+            "mob.start": {
+              type: "int",
+              label: "Mob: starting size",
+              min: MOB_MIN,
+              max: 500,
+              ...party,
+              cite: "Core p.324",
+            },
+          }).map(([k, d]) => [k, { visibility: "party", ...d }]),
+        ),
         derived: [
           { id: "maxWounds", label: "Max Wounds", expr: "stat.wounds", cite: "Core p.323" },
           { id: "maxShock", label: "Max Shock", expr: opt("stat.shock"), cite: "Core p.324" },
           // The numbers a strike reads of its target under the Agent's names (attack.ts): the stat block's, 0 unprinted.
           { id: "defence", label: "Defence", expr: opt("stat.defence"), cite: statCite("Defence") },
           { id: "resilience", label: "Resilience", expr: opt("stat.resilience"), cite: statCite("Resilience") },
+          // The numbers a Threat Profile changes, as its effects leave them (§11.220): 0 where the block prints "–".
+          ...PROFILED_ATTRS.map((a) => ({
+            id: idOf(ATTRIBUTE_NAMES[a]),
+            label: ATTRIBUTE_NAMES[a],
+            expr: opt(attrPath(a)),
+            cite: statCite(ATTRIBUTE_NAMES[a]),
+          })),
+          { id: "resolve", label: "Resolve", expr: opt("stat.resolve"), cite: statCite("Resolve") },
+          ...(Object.keys(PROFILE_SKILL) as Skill[]).map((s) => ({
+            id: idOf(s),
+            label: s,
+            expr: skillOrDefault(s),
+            cite: statCite("Skills"),
+          })),
           // +1 bonus die per Troop, at most half of them, rounded up (mobBonusDice, attack.ts; rules-flow §11.173).
           {
             id: "mobBonusDice",
@@ -1988,8 +2019,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
             cite: "Core p.324",
           },
           SUSTAIN_DN,
-          // Resilience reads a field a Threat Profile changes (shownInFull), so it stays the GM's.
-        ].map((d) => (d.id === "resilience" ? d : { visibility: "party", ...d })),
+        ].map((d) => ({ visibility: "party", ...d })),
       },
       {
         // One printed weapon line of a Threat (its own entry, so the cite is exact). The profile is numbers only.
@@ -2676,8 +2706,8 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
     ...ruleset,
     // 0.2.27: the encounter budget, as the by-hand ruleset has it (§11.216). 0.2.28: the Threat's parts and lines, as
     // the by-hand ruleset's 0.1.27 (§11.217). 0.2.29: as its 0.1.28 (§11.218). 0.2.30: a room's custom starting XP
-    // (§11.219).
-    version: "0.2.30",
+    // (§11.219). 0.2.31: as the by-hand ruleset's 0.1.29 (§11.220).
+    version: "0.2.31",
     // A custom starting XP the GM gives every new character, a total in place of Tier × 100 ("75, or even 50 XP",
     // Core p.20). 0 is none: a room's field cannot be cleared (InconsisTable's house decision #244, rules-flow §11.219).
     campaignFields: {

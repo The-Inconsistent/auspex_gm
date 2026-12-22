@@ -36,7 +36,7 @@ export function meaningPlaces(): Record<SheetTermKey, string[]> {
     armourRating: ["agent.field:armour.ar"],
     wounds: ["resource:wounds", "agent.derived:maxWounds", "threat.derived:maxWounds", "threat.field:stat.wounds"],
     shock: ["resource:shock", "agent.derived:maxShock", "threat.derived:maxShock", "threat.field:stat.shock"],
-    resolve: ["agent.derived:resolve", "threat.field:stat.resolve"],
+    resolve: ["agent.derived:resolve", "threat.derived:resolve", "threat.field:stat.resolve"],
     conviction: ["agent.derived:conviction", "threat.field:stat.conviction"],
     determination: ["agent.derived:determination"],
     traumatic: ["agent.field:traumatic", "agent.derived:maxTraumatic"],
@@ -69,6 +69,11 @@ export function meaningPlaces(): Record<SheetTermKey, string[]> {
       `agent.derived:${idOf(s)}`,
       `threat.field:skill.${idOf(s)}`,
     ];
+  // A Threat's profiled numbers, which its sheet draws in the fields' places (rules-flow §11.220).
+  for (const a of ["S", "Int", "Wil"] as const)
+    places[ATTRIBUTE_TERMS[a]]!.push(`threat.derived:${idOf(ATTRIBUTE_NAMES[a])}`);
+  for (const s of ["Weapon Skill", "Ballistic Skill"] as const)
+    places[SKILL_TERMS[s]]!.push(`threat.derived:${idOf(s)}`);
   for (const k of NO_DEFINITION) places[k] = [];
   return places as Record<SheetTermKey, string[]>;
 }

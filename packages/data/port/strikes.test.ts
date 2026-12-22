@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hitDn, mobBonusDice, threatAttackPool, woundsFromDamage } from "@wg/shared";
 import { threats } from "../index.ts";
-import { loadEngine, type Compiled } from "./engine.ts";
+import { loadEngine, loadSeatManifest, type Compiled } from "./engine.ts";
 import { buildPack, SKILL_VARIANTS } from "./pack.ts";
 import { buildRuleset } from "./ruleset.ts";
 
@@ -111,3 +111,39 @@ test("the phone's own strike reads no target value, and the GM's guide offers Cr
     assert.equal(strikes.find((s) => s.id === id)!.then?.table, "criticalHits", id);
   assert.equal(strikes.find((s) => s.id === "power")!.then?.table, "perils");
 });
+
+// An ally's runner reads its profiled block and has its attack guide (§11.220): every value the guide reads is the
+// party's, so a player's copy of the ruleset keeps the strike as declared.
+test(
+  "a player's copy keeps the Threat's attack, and every profile and stat block field is the party's",
+  { skip },
+  async () => {
+    const seatManifest = (await loadSeatManifest())!;
+    const ctx = {
+      campaignId: "",
+      userId: null,
+      campaignOwnerId: null,
+      tableMode: "gm",
+      seat: { kind: "member", role: "player", scopes: [], characterIds: [] },
+    };
+    type Declared = {
+      strikes: { id: string; pool: { expr: string } }[];
+      spawn: { options: { visibility?: string }[] };
+      entities: { id: string; fields: Record<string, { visibility?: string }> }[];
+    };
+    for (const r of [buildRuleset(), buildRuleset({ builder: "ledger" })]) {
+      const c = engine!.compileRuleset(r);
+      assert.ok(c.ok);
+      const ruleset = c.compiled.ruleset as unknown as Declared;
+      const served = seatManifest({ ruleset, ctx }) as Declared;
+      const strike = (x: Declared) => x.strikes.find((s) => s.id === "threatAttack");
+      assert.deepEqual(strike(served), strike(ruleset), r.version);
+      assert.equal(strike(ruleset)!.pool.expr, "ctx.means.melee ? derived.weaponSkill : derived.ballisticSkill");
+      for (const o of ruleset.spawn.options) assert.equal(o.visibility, "party");
+      const fields = ruleset.entities.find((e) => e.id === "threat")!.fields;
+      for (const id of ["attr.s", "attr.int", "attr.wil", "skill.weaponSkill", "skill.ballisticSkill"])
+        assert.equal(fields[id]!.visibility, "party", id);
+      for (const id of ["stat.resilience", "stat.resolve"]) assert.equal(fields[id]!.visibility, "party", id);
+    }
+  },
+);

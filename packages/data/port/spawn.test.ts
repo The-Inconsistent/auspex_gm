@@ -89,6 +89,34 @@ test("a Threat spawned with Profiles and Scaling has the numbers prepareThreat g
             values: { fields: plan.fields, options: plan.options },
           });
           const want = printed(prepareThreat(t, { tier, agents, profiles, scale }));
+          // What a phone reads of those numbers (§11.220): the derived values, 0 for a "–", a Skill's Default pool.
+          const derived = engine!.deriveValues({
+            compiled: c.compiled,
+            entity: "threat",
+            values: { fields: plan.fields, options: plan.options, resources: {}, campaign: room.campaign },
+          });
+          const fallback = fields["skill.default"] ?? 0;
+          assert.deepEqual(
+            [
+              derived.strength,
+              derived.intellect,
+              derived.willpower,
+              derived.resolve,
+              derived.resilience,
+              derived.weaponSkill,
+              derived.ballisticSkill,
+            ],
+            [
+              want["attr.s"] ?? 0,
+              want["attr.int"] ?? 0,
+              want["attr.wil"] ?? 0,
+              want["stat.resolve"] ?? 0,
+              want["stat.resilience"],
+              want["skill.weaponSkill"] ?? fallback,
+              want["skill.ballisticSkill"] ?? fallback,
+            ],
+            `${t.id} at Tier ${tier}, ${options.join("+")}: derived`,
+          );
           for (const [k, v] of Object.entries(want))
             if (k.startsWith("skill.") ? v !== undefined || fields[k] !== undefined : true)
               assert.equal(fields[k], v, `${t.id} at Tier ${tier}, ${options.join("+")}: ${k}`);
