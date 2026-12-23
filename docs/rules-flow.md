@@ -1638,6 +1638,13 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      0. The ally's Turn on the phone has its attack guide again, and INCOMING states its Resilience. It needs
      InconsisTable with its house decision #245, and that platform must be live before these rulesets (0.1.29 and
      0.2.31) are imported: an older compiler refuses them. *The owner, 2026-12-22; InconsisTable's house decision #245.*
+221. **InconsisTable: a room may keep to the official books** (this app's homebrew switch; §11.47, §11.198). The ledger
+     ruleset declares a campaign field, Homebrew books, which `build.homebrew` names: off, the builder leaves out every
+     homebrew record and the homebrew rules kept on an official record, as `officialOnly` does here. It is on by default,
+     so a room that moves to this version keeps its characters; the converter writes the campaign's own switch, beside
+     the pack it expects when it is on. No book prints the choice, so the field cites this ruling. It needs InconsisTable
+     with its house decision #246: an older one takes the ruleset (0.2.32) and ignores the switch. *The roadmap's
+     open line, The-Inconsistent/InconsisTable#241.*
 
 ---
 
