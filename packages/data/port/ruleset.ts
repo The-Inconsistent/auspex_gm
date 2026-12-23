@@ -2706,13 +2706,18 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
     ...ruleset,
     // 0.2.27: the encounter budget, as the by-hand ruleset has it (§11.216). 0.2.28: the Threat's parts and lines, as
     // the by-hand ruleset's 0.1.27 (§11.217). 0.2.29: as its 0.1.28 (§11.218). 0.2.30: a room's custom starting XP
-    // (§11.219). 0.2.31: as the by-hand ruleset's 0.1.29 (§11.220).
-    version: "0.2.31",
+    // (§11.219). 0.2.31: as the by-hand ruleset's 0.1.29 (§11.220). 0.2.32: the homebrew switch
+    // (§11.221).
+    version: "0.2.32",
     // A custom starting XP the GM gives every new character, a total in place of Tier × 100 ("75, or even 50 XP",
     // Core p.20). 0 is none: a room's field cannot be cleared (InconsisTable's house decision #244, rules-flow §11.219).
     campaignFields: {
       ...ruleset.campaignFields,
       startingXp: { type: "int", label: "Starting XP (0: by Tier)", min: 0, max: 1000, default: 0, cite: "Core p.20" },
+      // This app's homebrew switch. On until the GM says no, so a room moving to this version keeps its characters; the
+      // converter writes a campaign's own. No book prints it, so the cite is the ruling (InconsisTable's house decision
+      // #246).
+      homebrew: { type: "bool", label: "Homebrew books", default: true, cite: "rules-flow §11.221" },
     },
     // Chaos Spawn: the character is lost and the GM takes it over (Core p.286, `pcStatus`). The default ruleset has no
     // such state; the ledger's `build.gone` names this one beside Dead.
@@ -2792,6 +2797,7 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
       },
       tier: "tier",
       budget: "startingXp",
+      homebrew: "homebrew",
       xp: "xp",
       cite: params.startingXp.cite,
       // After the character is made. The group Ascends once every character it still counts has earned this much XP
