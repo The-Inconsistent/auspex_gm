@@ -149,7 +149,7 @@ export interface RoomDocument {
     packs: { slug: string; version: string }[];
     world: { slug: string; version: string };
   };
-  campaignFields: { tier: number };
+  campaignFields: { tier: number; homebrew: boolean };
   pools: { glory: number; ruin: number };
   actors: RoomActor[];
   codex: RoomEntry[];
@@ -1084,7 +1084,7 @@ export function buildRoomDocument(
       ].map(({ slug, version }) => ({ slug, version })),
       world: { slug: world.id, version: world.version },
     },
-    campaignFields: { tier: campaign.tier },
+    campaignFields: { tier: campaign.tier, homebrew: campaign.homebrew },
     pools: { glory: campaign.glory, ruin: campaign.ruin },
     actors,
     codex: codex.map((e) => JSON.parse(JSON.stringify(e)) as RoomEntry), // without the keys left undefined

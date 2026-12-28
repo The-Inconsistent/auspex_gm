@@ -277,7 +277,7 @@ test("the default ruleset is the by-hand one, unchanged", () => {
 test("the ledger ruleset's build block meets the rules the platform checks", () => {
   const { build, entities, creation, campaignFields } = ledger;
   const params = buildParams();
-  assert.equal(ledger.version, "0.2.31");
+  assert.equal(ledger.version, "0.2.32");
   assert.equal(build.libraryLine, "archetypes");
   assert.equal(build.strategy, "ledger");
   const agent = entities.find((e) => e.id === build.actor)!;
@@ -329,7 +329,8 @@ test("the ledger ruleset's build block meets the rules the platform checks", () 
       ledger.resources.some((x) => x.id === r),
       r,
     );
-  const tier = campaignFields[build.tier as keyof typeof campaignFields];
+  assert.equal(campaignFields[build.homebrew as "homebrew"].type, "bool");
+  const tier = campaignFields[build.tier as "tier"];
   assert.equal(tier.type, "int");
   assert.ok(tier.min >= params.tiers.min && tier.max <= params.tiers.max);
   assert.ok(build.cite);

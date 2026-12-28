@@ -472,7 +472,7 @@ test("the room: name, next session, Tier, pools, and the versions it expects", (
     [premise.title, premise.visibility, premise.fields],
     ["Premise", "party", { kindOfGame: ["grim"], framework: "Hunt the choir" }],
   );
-  assert.deepEqual(document.campaignFields, { tier: 3 });
+  assert.deepEqual(document.campaignFields, { tier: 3, homebrew: true });
   assert.deepEqual(document.pools, { glory: 2, ruin: 1 });
   const ledger = buildRuleset({ builder: "ledger" });
   const world = buildWorld();
@@ -496,6 +496,7 @@ test("the room: name, next session, Tier, pools, and the versions it expects", (
     { reworded },
   );
   assert.ok(!official.document.expects.packs.some((p) => p.slug === CATALOGUE_PACKS.homebrew.slug));
+  assert.equal(official.document.campaignFields.homebrew, false); // and the builder keeps to the official books (§11.221)
   // Each session with its dates and award (InconsisTable's house decision #181); one still running at export comes
   // back ended then, with no award (#182), and none is abandoned (rules-flow §11.202).
   assert.deepEqual(document.sessions, [
