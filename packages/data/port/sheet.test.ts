@@ -97,6 +97,20 @@ test("the sheet's Attribute totals and Resilience sum are attributeTotals and de
   }
 });
 
+test("the phone's sheet at a glance: the Traits, the Wargear the ledger has, the Skills (§11.222)", () => {
+  const glances = RULESETS.map((r) => {
+    const sections: { id: string; glance?: number }[] = r.layout.agent.sections;
+    return sections
+      .filter((s) => s.glance !== undefined)
+      .sort((a, b) => a.glance! - b.glance!)
+      .map((s) => s.id);
+  });
+  assert.deepEqual(glances, [
+    ["traits", "skills"],
+    ["traits", "wargear", "skills"],
+  ]);
+});
+
 test("Corruption's pips run to Chaos Spawn in the levels' steps, and a build over a sheet keeps armour and Wealth", () => {
   for (const r of RULESETS) {
     const pools = r.layout.agent.sections.find((s) => s.id === "pools")!.show;
