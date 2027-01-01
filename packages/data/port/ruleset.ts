@@ -1049,7 +1049,8 @@ export const SPAWN = {
 // The sheet as the book prints it (pp.40-41, the sheet p.372) through InconsisTable's widgets (house decision #83): the
 // name bar, the Attributes in columns and the Skills in pairs, the Traits framed, Resilience as base plus armour, the
 // tracks, Corruption as pips in its levels (pp.285-286), the build's cards and folds (the ledger ruleset only, as they
-// read the saved build), the held Mutations and Who You Are (pp.32-36).
+// read the saved build), the held Mutations and Who You Are (pp.32-36). `glance` is a section's place on the phone's AT A
+// GLANCE: the Traits, the weapons, the Skills, as glance.tsx has them (rules-flow §11.222).
 const SHEET_TRAITS = ["defence", "resolve", "conviction", "influence", "passiveAwareness", "speed", "determination"];
 const corruptionPips = () => {
   const steps: { label: string; size: number }[] = [];
@@ -1178,6 +1179,7 @@ function layoutOf({ ledger }: { ledger: boolean }) {
         {
           id: "skills",
           label: "Skills",
+          glance: 3,
           show: [
             {
               widget: "grid",
@@ -1193,6 +1195,7 @@ function layoutOf({ ledger }: { ledger: boolean }) {
         {
           id: "traits",
           label: "Traits",
+          glance: 1,
           show: [
             { widget: "frames", bind: { values: SHEET_TRAITS.map((t) => `derived.${t}`) } },
             {
@@ -1223,6 +1226,7 @@ function layoutOf({ ledger }: { ledger: boolean }) {
               {
                 id: "wargear",
                 label: "Wargear",
+                glance: 2,
                 show: (["weapons", "armour", "gear", "powers"] as const).map((v) => ({ widget: "cards", variant: v })),
               },
               { id: "abilities", label: "Talents and Abilities", show: [{ widget: "folds", variant: "both" }] },
@@ -1797,8 +1801,9 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
     // a Troop's note on INCOMING (§11.215). 0.1.26: scaling and the budget count the whole roster while nobody holds a
     // seat (§11.216). 0.1.27: a Threat's weapons are its own parts, and its abilities, bonuses and options lines of a
     // name and the GM's own text (§11.217). 0.1.28: what each Tier adds to an NPC from an Archetype (§11.218). 0.1.29:
-    // Threat Profiles are the party's, and an ally has its attack guide (§11.220).
-    version: "0.1.29",
+    // Threat Profiles are the party's, and an ally has its attack guide (§11.220). 0.1.30: the phone's sheet at a glance
+    // (§11.222).
+    version: "0.1.30",
     // The language a label falls back to where a viewer's has none (InconsisTable's house decision #211).
     language: "en",
     // InconsisTable's engine reports no core version yet: the range its samples declare (rules-flow §11.186).
@@ -2707,8 +2712,8 @@ function englishRuleset({ builder }: { builder?: "ledger" } = {}) {
     // 0.2.27: the encounter budget, as the by-hand ruleset has it (§11.216). 0.2.28: the Threat's parts and lines, as
     // the by-hand ruleset's 0.1.27 (§11.217). 0.2.29: as its 0.1.28 (§11.218). 0.2.30: a room's custom starting XP
     // (§11.219). 0.2.31: as the by-hand ruleset's 0.1.29 (§11.220). 0.2.32: the homebrew switch
-    // (§11.221).
-    version: "0.2.32",
+    // (§11.221). 0.2.33: as the by-hand ruleset's 0.1.30 (§11.222).
+    version: "0.2.33",
     // A custom starting XP the GM gives every new character, a total in place of Tier × 100 ("75, or even 50 XP",
     // Core p.20). 0 is none: a room's field cannot be cleared (InconsisTable's house decision #244, rules-flow §11.219).
     campaignFields: {

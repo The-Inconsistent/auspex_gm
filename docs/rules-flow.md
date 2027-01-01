@@ -1645,6 +1645,13 @@ narration, Fear/Terror DNs, when the encounter ends, Adversary Dying-vs-dead, op
      the pack it expects when it is on. No book prints the choice, so the field cites this ruling. It needs InconsisTable
      with its house decision #246: an older one takes the ruleset (0.2.32) and ignores the switch. *The roadmap's
      open line, The-Inconsistent/InconsisTable#241.*
+222. **InconsisTable: the phone's sheet opens at a glance** (this app's AT A GLANCE, `glance.tsx`). Both rulesets give
+     three of the Agent's sections a place on it: the Traits, the Wargear (the ledger ruleset only, which has the cards)
+     and the Skills, in that order; the whole sheet is one tap away. A section goes there whole, so Wargear brings the
+     armour, gear and powers beside the weapons, and every Skill is listed, not the best five. Wounds, Shock, Wrath,
+     Corruption and Wealth are left out: the strip above the sheet has them on every tab (§11.207). It needs
+     InconsisTable with its house decision #252, live before these rulesets (0.1.30 and 0.2.33) are imported.
+     *InconsisTable's house decision #252.*
 
 ---
 
